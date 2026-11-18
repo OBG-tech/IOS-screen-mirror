@@ -1,0 +1,8 @@
+# Pinned Rust toolchain for local builds and CI (ci-design §11 Q3).
+# Bump deliberately (about once a quarter) in its own PR; new clippy lints
+# arrive with new toolchains and are fixed in that same PR.
+[toolchain]
+channel = "1.98.1"
+components = ["rustfmt", "clippy"]
+targets = ["x86_64-pc-windows-msvc"]
+profile = "minimal"
