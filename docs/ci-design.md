@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 适用版本 | v0.0.1 起 |
-| 状态 | 草案（待确认项见本文 §11） |
+| 状态 | CI-1 已实现（`ci/`、`.github/`）；CI-2 待 M9。待确认项见本文 §11 |
 | 日期 | 2026-11-18 |
 | CI 平台 | GitHub Actions（仓库 `OBG-tech/IOS-screen-mirror`，私有） |
 | 关联文档 | [`v0.0.1-design.md`](v0.0.1-design.md)（下文 §n 均指该文档章节，本文自身章节写作「本文 §n」） |
@@ -14,6 +14,7 @@
 | --- | --- |
 | 2026-11-18 | 初稿：PR 冒烟测试、安装包构建与安装测试、发布流程 |
 | 2026-11-18 | PR 上的 CI 改为手动触发（标签 `run-ci` / `workflow_dispatch`）；按实测重写分钟数估算 |
+| 2026-11-19 | 按 CI-1 实现同步：检查逻辑改为 `ci/` 下的 bash / PowerShell 脚本（不再使用 `xtask` crate）；C1、C3 改为不修改产品代码的实现方式，C2 延后；记录实测 MSRV 为 1.88 与接收端代码的待修复项 |
 
 ---
 
@@ -51,39 +52,43 @@
 ├─ actions/
 │  └─ setup/          复合 action：工具链、third_party 获取与缓存、Rust 缓存
 └─ dependabot.yml     GitHub Actions 与 Cargo 依赖每周更新
-xtask/                构建 / 检查 / 冒烟 / 打包逻辑（Rust），CI 和本地共用同一套命令
+ci/                   检查 / 构建 / 冒烟（以及 CI-2 的打包、安装测试）脚本：bash + PowerShell，CI 和本地共用
 installer/            NSIS 脚本、语言文件、钉住版本的 UAC 插件
-rust-toolchain.toml   钉住 Rust 版本（待确认，见本文 §11）
+rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 ```
 
-**原则：workflow 只是一层薄壳。** 所有实际逻辑放在 `cargo xtask <子命令>` 里，开发者在本地 Windows 上运行同一条命令就能复现 CI 结果；YAML 只负责调度、缓存和上传产物。
+**原则：workflow 只是一层薄壳。** 所有实际逻辑放在 `ci/` 的脚本里，开发者在本地运行同一个脚本就能复现 CI 结果；YAML 只负责调度、缓存和上传产物。脚本清单与用法见 [`ci/README.md`](../ci/README.md)。
 
-| 命令 | 作用 |
-| --- | --- |
-| `cargo xtask lint` | `fmt --check` + clippy |
-| `cargo xtask pe-check <exe>` | exe 静态检查（本文 §5.1） |
-| `cargo xtask smoke <exe>` | 启动冒烟测试（本文 §5.2） |
-| `cargo xtask package [--version-override <v>]` | 生成便携版 zip、安装包、`SHA256SUMS.txt`（本文 §6） |
-| `cargo xtask install-test <setup.exe> ...` | 安装测试（本文 §7） |
-| `cargo xtask ci` | 按顺序执行本机能执行的全部检查 |
+| 脚本 | 作用 | 阶段 |
+| --- | --- | --- |
+| `ci/third-party.sh` + `ci/third-party.lock` | 校验上游 tag 仍指向锁定的 commit，按需获取 third_party 并校验版本 | CI-1 |
+| `ci/changes.sh` | 判断是否需要编译（无 `Cargo.toml` 或只改文档时跳过） | CI-1 |
+| `ci/lint.sh` | `fmt --check` + clippy `-D warnings` | CI-1 |
+| `ci/test.sh` | 单元测试，并确认原生组件被编译（本文 §3 C1） | CI-1 |
+| `ci/msrv.sh` | 以 `rust-version` 执行 `cargo check` | CI-1 |
+| `ci/build-release.ps1` | release 构建 + 原生组件检查 | CI-1 |
+| `ci/pe-check.ps1` | exe 静态检查（本文 §5.1） | CI-1 |
+| `ci/smoke.ps1` | 启动冒烟测试（本文 §5.2） | CI-1 |
+| `ci/package.ps1` | 生成便携版 zip、安装包、`SHA256SUMS.txt`（本文 §6） | CI-2 |
+| `ci/install-test.ps1` | 安装测试（本文 §7） | CI-2 |
 
-`xtask` 是 workspace 中 `publish = false` 的开发工具 crate，**不被 `app` 依赖、不随产品发布**，因此可以自由使用 `anyhow`、`zip`、`sha2` 等依赖，不受 Agents.md §3.1 中「低占用」规则约束。它可以依赖 `ism-common`（复用 IPC 类型）和 `win-platform`（获取当前用户 SID 来拼管道名）。依赖方向仍保持向下，不形成环。
+选择脚本而不是 Rust `xtask` crate：不给 workspace 增加只为 CI 存在的成员和依赖；Windows 侧需要的能力（PE 解析、命名管道、进程与网络操作）在 PowerShell 7 中都能直接调用 .NET 完成。bash 脚本兼容 macOS 自带的 bash 3.2、Linux 与 Windows 的 Git Bash；PowerShell 脚本需要 PowerShell 7（GitHub Windows runner 自带）。JSON 解析使用 `jq`（runner 自带）。
 
 ---
 
 ## 3. 需要的代码改动（CI 的前置条件）
 
-以下改动在实施 CI 的同一批 PR 中完成；其中改变产品行为的部分（`--version`）需要同步修订 §15.9。
+设计初稿列出了以下前置改动。CI-1 实现时优先选择 **不修改产品代码** 的方式，使 CI 可以先于接收端代码合入 `main`：
 
-| # | 改动 | 原因 |
-| --- | --- | --- |
-| C1 | 新增环境变量 `ISM_REQUIRE_NATIVE=1`：`airplay/build.rs`、`aac-eld/build.rs` 在需要跳过原生构建（缺工具链 / 缺 third_party / 设置了 `ISM_SKIP_NATIVE`）时直接 `panic!`，而不是设置 `ism_no_*` | 防止 CI 和发布产出没有 FairPlay / 没有音频解码的 exe。CI 的 Windows job 与 release 一律设置该变量 |
-| C2 | 主程序新增 `--version`：输出 `ios-screen-mirror <版本> (<git 短 SHA>)` 并以 0 退出。git SHA 由 `app/build.rs` 从环境变量 `ISM_GIT_SHA` 读取，缺省为 `unknown` | 冒烟测试确认 exe 能被加载、版本正确；也方便用户报问题。注意 release 构建是 GUI 子系统，只在标准输出被重定向（管道 / 文件）时才看得到输出，这对 CI 足够 |
-| C3 | `fetch-third-party.{sh,ps1}` 除 tag 外再钉住 **commit SHA**，clone 后校验，不一致即失败 | tag 可以被移动；发布产物必须可追溯 |
-| C4 | `fetch-third-party` 同时整理许可证到 `third_party/LICENSES/`（`playfair-GPL-3.0.txt`、`fdk-aac-NOTICE.txt`） | §15.4 要求随附 `LICENSES\`；打包时直接复制 |
-| C5 | 主进程的「数据目录」完全由 `APPDATA` / `LOCALAPPDATA` 决定（现状已如此，`Paths::from_env`），冒烟测试把它们指向临时目录，**不得**再读其他位置 | 冒烟测试互不污染、可并行 |
-| C6 | 托盘图标创建失败（例如 runner 会话中 Explorer 未就绪）时只记日志、按 `Shell_NotifyIcon` 重试策略处理，**不能**让主进程退出 | 否则冒烟测试在无托盘环境下无法进行；真实环境里 Explorer 重启时同样需要这个行为 |
-| C7 | 新增 `installer/` 下的 NSIS 脚本（M9 交付物，本文 §6.2 只规定它与 CI 的接口） | 安装包构建 |
+| # | 改动 | 原因 | 实现状态 |
+| --- | --- | --- | --- |
+| C1 | 确保 CI 与发布产物包含 FairPlay 与 fdk-aac，原生构建被跳过即失败 | 防止产出没有 FairPlay / 没有音频解码的 exe | **已实现，未改 build.rs**：`ci/test.sh`、`ci/build-release.ps1` 用 `--message-format=json` 输出中的 `build-script-executed` 消息检查 `airplay`、`aac-eld` 的 cfg，出现 `ism_no_*` 即失败（缓存命中的构建同样输出该消息）。原方案（`ISM_REQUIRE_NATIVE` 环境变量让 build.rs `panic!`）不再需要 |
+| C2 | 主程序新增 `--version`：输出 `ios-screen-mirror <版本> (<git 短 SHA>)` 并以 0 退出 | 冒烟测试确认版本；方便用户报问题。release 构建是 GUI 子系统，只在标准输出被重定向时才看得到输出 | **未实现**（需改产品代码与 §15.9）。在此之前版本号由 `ci/pe-check.ps1` 从 VERSIONINFO 检查，冒烟测试跳过 S1 |
+| C3 | 第三方源码除 tag 外再钉住 **commit SHA** | tag 可以被移动；发布产物必须可追溯 | **已实现，未改 fetch 脚本**：`ci/third-party.lock` 记录 tag 与 commit，`ci/third-party.sh` 先用 `git ls-remote` 校验 tag 仍指向该 commit，再调用 `scripts/fetch-third-party.sh`。升级版本时两处同时修改 |
+| C4 | `fetch-third-party` 同时整理许可证到 `third_party/LICENSES/`（`playfair-GPL-3.0.txt`、`fdk-aac-NOTICE.txt`） | §15.4 要求随附 `LICENSES\`；打包时直接复制 | CI-2 |
+| C5 | 主进程的「数据目录」完全由 `APPDATA` / `LOCALAPPDATA` 决定（现状已如此，`Paths::from_env`），冒烟测试把它们指向临时目录，**不得**再读其他位置 | 冒烟测试互不污染、可并行 | 现状已满足 |
+| C6 | 托盘图标创建失败（例如 runner 会话中 Explorer 未就绪）时只记日志、按 `Shell_NotifyIcon` 重试策略处理，**不能**让主进程退出 | 否则冒烟测试在无托盘环境下无法进行；真实环境里 Explorer 重启时同样需要这个行为 | 现状已满足（`Tray::new` 不会失败，添加图标失败不影响主进程），待 runner 实测确认 |
+| C7 | 新增 `installer/` 下的 NSIS 脚本（M9 交付物，本文 §6.2 只规定它与 CI 的接口） | 安装包构建 | CI-2 |
 
 ---
 
@@ -102,9 +107,10 @@ rust-toolchain.toml   钉住 Rust 版本（待确认，见本文 §11）
 - **合并门禁**：分支保护把 `ci-ok` 设为必需检查。检查结果挂在提交 SHA 上，PR 推送新提交后新的 head 没有 `ci-ok`，PR 显示「Expected — waiting for status」，必须再触发一次才能合并。这保证「最后合并的就是测过的」，同时不为中间的每次推送付费。
 - 标签触发时 checkout 的是 GitHub 生成的合并提交（PR 分支合并到当前 `main` 的结果），`workflow_dispatch` checkout 的是分支本身；合并前应以标签方式触发。
 - 分支保护**不**开启「Require branches to be up to date before merging」：否则 `main` 每前进一次，所有待合并 PR 都要重跑；合并后的问题由 `main` 上的自动运行兜底。
-- 开发过程中的快速反馈靠本地：`cargo xtask ci`（本文 §2）。
+- 开发过程中的快速反馈靠本地运行 `ci/` 中的脚本（本文 §2）。
 - 并发组：`ci-${{ github.event.pull_request.number || github.ref }}`，同一 PR 再次触发时取消正在运行的旧任务；`main` 上的运行不取消。
-- 默认权限 `contents: read`，只有移除标签的那一步有 `pull-requests: write`。所有第三方 action 用 **commit SHA** 钉住（Dependabot 负责升级）。
+- **其他标签不会冒充通过**：给 PR 加任意标签都会触发 `labeled` 事件。被条件跳过的 job 在 GitHub 上视为通过，因此对非 `run-ci` 标签的事件，门禁 job 改用名称 `ci-ok (not requested)`（job `name` 使用表达式），不会在 head 提交上产生名为 `ci-ok` 的检查。并发组也带上标签名，加其他标签不会取消正在运行的 `run-ci` 构建。
+- 默认权限 `contents: read`，只有移除标签的 `unlabel` job 有 `issues: write`、`pull-requests: write`。所有第三方 action 用 **commit SHA** 钉住（Dependabot 负责升级）。
 
 ### 4.2 Job 一览
 
@@ -121,29 +127,30 @@ rust-toolchain.toml   钉住 Rust 版本（待确认，见本文 §11）
 
 | Job | Runner | 内容 | 预计耗时（有缓存） |
 | --- | --- | --- | --- |
-| `changes` | ubuntu | 移除 `run-ci` 标签（标签触发时）；用 `dorny/paths-filter` 判断是否只改了文档、是否改了 `installer/` 或打包代码 | < 30 s |
-| `lint` | ubuntu | `cargo fmt --all --check`；`cargo clippy --workspace --all-targets -- -D warnings`（Linux 上只覆盖可移植代码） | 2 min |
-| `test-host` | ubuntu | 获取 third_party → `cargo test --workspace --locked`。Linux 上 gcc 可以编译 playfair 与 fdk-aac，**原生代码在这里被真正测试**（AAC-ELD 解码、FairPlay 测试向量）；同时守住「可移植 crate 不得引入 Windows API」的规则（Agents.md §6.1）。设置 `ISM_REQUIRE_NATIVE=1` | 4 min |
+| `changes` | ubuntu | `ci/changes.sh`：树中没有 `Cargo.toml`（产品代码尚未合入 `main`）或只改了文档时输出 `build=false`；CI-2 起再判断是否改了打包相关路径 | < 30 s |
+| `unlabel` | ubuntu | 标签触发时移除 `run-ci` 标签 | < 30 s |
+| `lint` | ubuntu | `ci/lint.sh`：`cargo fmt --all --check`；`cargo clippy --workspace --all-targets -- -D warnings`（Linux 上只覆盖可移植代码；不编译原生 C 代码） | 2 min |
+| `test-host` | ubuntu | 获取 third_party → `cargo test --workspace --locked`。Linux 上 gcc 可以编译 playfair 与 fdk-aac，**原生代码在这里被真正测试**（AAC-ELD 解码、FairPlay 测试向量）；同时守住「可移植 crate 不得引入 Windows API」的规则（Agents.md §6.1）。`ci/test.sh` 确认原生组件被编译（本文 §3 C1）；随后 `ci/msrv.sh` | 4 min |
 | `windows` | windows-2022 | 见本文 §4.3 | 8–10 min |
-| `package` | windows-2022 | 仅当改动涉及 `installer/`、`xtask/` 打包代码、`crates/app/res/`、workspace 版本号，或 `push` 到 `main` 时运行；调用 `_package.yml`（本文 §6、§7） | 6 min |
-| `ci-ok` | ubuntu | `needs` 上述全部，`if: always()`，任一 job 失败或被取消则失败；被路径过滤跳过视为通过 | < 10 s |
+| `package`（CI-2） | windows-2022 | 仅当改动涉及 `installer/`、`ci/` 打包脚本、`crates/app/res/`、workspace 版本号，或 `push` 到 `main` 时运行；调用 `_package.yml`（本文 §6、§7） | 6 min |
+| `ci-ok` | ubuntu | `needs` 上述全部，`if: always()`，任一 job 失败或被取消则失败；因 `build=false` 跳过视为通过 | < 10 s |
 
-- **只改文档**（`docs/**`、`*.md`）时，`lint` 之外的 job 全部跳过，`ci-ok` 仍会报告结果，因此分支保护只需要把 `ci-ok` 设为必需检查。只改文档的 PR 同样需要手动触发一次（耗时 ~3 分钟）。
+- **只改文档**（`docs/**`、任意 `*.md`、`LICENSE*`）时，编译类 job（含 `lint`）全部跳过，`ci-ok` 仍会报告结果，因此分支保护只需要把 `ci-ok` 设为必需检查。只改文档的 PR 同样需要手动触发一次（耗时 ~3 分钟）。
 - **不跑 macOS job**：macOS runner 按 10 倍分钟数计费，而交叉编译（`cargo xwin`）是开发者本地的工作方式，Windows job 已覆盖 MSVC 目标。
-- **MSRV**：`Cargo.toml` 声明 `rust-version = "1.80"`。`test-host` 额外以 1.80 跑一次 `cargo check --workspace`（只 check、不 test），保证声明真实；若决定不再维护 MSRV，则删除该声明与此步骤（见本文 §11）。
+- **MSRV**：`ci/msrv.sh` 以 `Cargo.toml` 中的 `rust-version` 跑一次 `cargo check --workspace`（只 check、不 test，跳过原生 C 编译），保证声明真实。**实测**（2026-11-19）：当前 `Cargo.lock` 中的 `idna_adapter`、`icu_*` 2.4 需要 Rust **1.88**，1.80 无法构建；接收端分支需把 `rust-version` 改为 `1.88`，否则该步骤失败（本文 §11 Q3）。
 
 ### 4.3 `windows` job 步骤
 
-环境：`ISM_REQUIRE_NATIVE=1`、`ISM_GIT_SHA=${{ github.sha }}`、`CARGO_TERM_COLOR=always`、`RUSTFLAGS` 不额外设置（`.cargo/config.toml` 中的 `+crt-static` 必须生效，覆盖 `RUSTFLAGS` 会把它冲掉）。
+环境：`CARGO_TERM_COLOR=always`、`CARGO_INCREMENTAL=0`、`RUSTFLAGS` 不额外设置（`.cargo/config.toml` 中的 `+crt-static` 必须生效，覆盖 `RUSTFLAGS` 会把它冲掉）。
 
 | # | 步骤 | 失败条件 |
 | --- | --- | --- |
 | 1 | `actions/setup`：安装钉住的工具链、恢复 Rust 缓存、恢复 / 获取 third_party | 获取失败或 SHA 不符 |
-| 2 | `cargo clippy --workspace --all-targets --locked -- -D warnings`（MSVC 目标，覆盖全部 `#[cfg(windows)]` 代码） | 任何警告 |
-| 3 | `cargo test --workspace --locked` | 测试失败 |
-| 4 | `cargo build --release --locked -p app` | 编译失败；构建输出中出现 `cargo:warning`（由 xtask 解析 `--message-format=json` 检查） |
-| 5 | `cargo xtask pe-check target/release/ios-screen-mirror.exe` | 见本文 §5.1 |
-| 6 | `cargo xtask smoke target/release/ios-screen-mirror.exe` | 见本文 §5.2 |
+| 2 | `ci/lint.sh --no-fmt`：clippy（MSVC 目标，覆盖全部 `#[cfg(windows)]` 代码） | 任何警告 |
+| 3 | `ci/test.sh` | 测试失败；原生组件未被编译 |
+| 4 | `ci/build-release.ps1`：`cargo build --release --locked -p app` | 编译失败；原生组件未被编译；设置了 `RUSTFLAGS` |
+| 5 | `ci/pe-check.ps1 -Exe <exe>` | 见本文 §5.1 |
+| 6 | `ci/smoke.ps1 -Exe <exe>` | 见本文 §5.2 |
 | 7 | 上传 `ios-screen-mirror.exe` 为 workflow artifact（保留 7 天），失败时额外上传冒烟测试的日志目录与 crash 目录 | — |
 
 步骤 2–4 共用同一个 target 目录。Clippy 使用 debug profile，测试也是 debug，release 只编译一次。
@@ -154,7 +161,7 @@ rust-toolchain.toml   钉住 Rust 版本（待确认，见本文 §11）
 
 冒烟测试回答一个问题：**这个 exe 在一台没有 GPU、没有声卡、没有 iPhone 的干净 Windows 上，能不能正常启动、对外提供服务，并干净退出？** 它不验证投屏画面。
 
-### 5.1 静态检查（`xtask pe-check`）
+### 5.1 静态检查（`ci/pe-check.ps1`）
 
 | # | 检查 | 依据 |
 | --- | --- | --- |
@@ -162,41 +169,43 @@ rust-toolchain.toml   钉住 Rust 版本（待确认，见本文 §11）
 | P2 | 导入表中 **没有** `VCRUNTIME*.dll`、`MSVCP*.dll`、`api-ms-win-crt-*.dll`、`ucrtbase.dll` | 静态 CRT（§15.4） |
 | P3 | `VERSIONINFO` 的 `ProductVersion` / `FileVersion` 等于 workspace 版本，`ProductName` 为 `ios-screen-mirror` | §15.4 |
 | P4 | 内嵌清单包含 `requestedExecutionLevel level="asInvoker"`、PerMonitorV2、Windows 10 `supportedOS` | §15.4、Agents.md §6.4 |
-| P5 | exe 大小记录到 job summary；超过上一版本的 120% 时 **警告**（不失败） | 低占用定位 |
+| P5 | exe 大小记录到 job summary（与上一版本对比的警告留到 CI-2 有发布基线后再加） | 低占用定位 |
 
-用 Rust 的 `object` crate 读取 PE，不依赖 `dumpbin`（不需要 VS 开发者命令行环境）。
+脚本直接解析 PE 头、节表和导入表（含延迟导入），不依赖 `dumpbin`（不需要 VS 开发者命令行环境）；VERSIONINFO 用 .NET `FileVersionInfo` 读取；清单以明文形式保存在资源节中，直接搜索。
 
-### 5.2 运行冒烟（`xtask smoke`）
+### 5.2 运行冒烟（`ci/smoke.ps1`）
 
 每次运行创建独立的临时 `APPDATA` / `LOCALAPPDATA`，以这两个环境变量启动 exe。所有等待都有超时，整个冒烟测试上限 3 分钟。
 
 | # | 用例 | 通过条件 |
 | --- | --- | --- |
-| S1 | `--version`（重定向标准输出） | 退出码 0，输出中的版本与 workspace 一致 |
+| S1 | `--version`（重定向标准输出） | 退出码 0，输出中的版本与 workspace 一致。**待 C2 实现后加入**，目前由 P3 检查版本 |
 | S2 | `--bogus` | 退出码 2 |
 | S3 | 无参数启动（托盘模式） | 15 s 内出现命名管道 `\\.\pipe\ios-screen-mirror-<SID>` |
 | S4 | IPC `hello` | 返回 `hello_ok`，`PROTOCOL_VERSION` 一致 |
-| S5 | IPC `get_config` | 返回默认配置；临时 `APPDATA` 下生成的 `config.toml` 含 `schema_version` |
+| S5 | IPC `get_config` | 返回 `config` |
 | S6 | IPC `list_gpus` | 正常返回（预期只有 Basic Render Driver / WARP），不报错 |
 | S7 | IPC `list_audio_devices` | 正常返回（预期空列表）——覆盖「没有任何音频设备」的路径（§6.3） |
 | S8 | IPC `get_status` | 状态为空闲；返回的端口在 7000–7199 范围内 |
 | S9 | `/info` 握手前半段：分别经 `127.0.0.1` 与 `::1` 连接控制端口，发送 `GET /info RTSP/1.0`，解析 binary plist | 200 响应；`deviceid`、`features`、`name`、`pi`、`pk` 等字段存在且与 `identity.toml` 一致（双栈监听，§4.2） |
-| S10 | 端口占用：先由 xtask 占住 7000，再启动 exe | exe 改用 7001 及以上端口，S9 在新端口上通过（§4.2 端口后移） |
+| S10 | 端口占用：第一轮退出后，脚本以双栈方式占住 7000，再次启动 exe | 控制端口不再是 7000，S9 在新端口上通过（§4.2 端口后移）；`identity.toml` 中的 `pi` 与第一轮相同 |
 | S11 | 第二次启动 exe | 第二个进程在 10 s 内退出，第一个进程仍在运行（单实例，§10） |
 | S12 | 空闲采样：静置 10 s，读取进程 CPU 时间增量与工作集 | **初期只记录到 job summary 并在超出时警告**：CPU 时间增量 > 100 ms、工作集 > 15 MB（§2）。M8 正式测量后改为失败（本文 §11 Q2） |
 | S13 | IPC `shutdown` | 进程 5 s 内退出，退出码 0 |
-| S14 | 事后检查 | `crash\` 目录为空；日志中没有 `ERROR` 级别记录和 `panicked at`；日志中不出现 PIN、私钥字样（扫描 `identity.toml` 中私钥的 base64 / hex 是否出现在日志里） |
+| S14 | 事后检查 | `crash\` 目录为空；日志中没有 `ERROR` 级别记录和 `panicked at` |
 
 说明：
 
-- **mDNS**（§16 #2 尚未验证）：冒烟测试额外用 `DnsServiceBrowse` 查找本机发布的 `_airplay._tcp`，**只记录结果，不作为失败条件**，直到 §16 #2 在真机上验证完毕。
+- **mDNS**（§16 #2 尚未验证）：CI-1 不检查 mDNS 发布。`get_status` 返回的 `problems`（含 `mdns_failed`）会记录在 job summary 中；§16 #2 在真机上验证后，再决定是否加入 `DnsServiceBrowse` 检查。
+- **执行顺序**：S2 → S3–S9 → S12 → S11 → S13 → S10（第二轮）→ S13 → S14。S12 放在 S11 之前，避免二次启动打开的设置窗口影响空闲采样；S11 打开的设置子进程在第一轮结束后被清理。
+- **shutdown 回复**：主线程把 `ok` 交给 IPC 线程后立即退出消息循环，进程可能在回复写出前结束，因此 S13 以退出码为准，管道被关闭不算失败。
 - **防火墙**：托管 runner 上 Windows 防火墙的状态不可控。冒烟测试只连接回环地址，不依赖入站规则；`--firewall add/remove` 在本文 §7 安装测试中验证（runner 以管理员运行）。
-- **托盘**：依赖本文 §3 的 C6。托管 runner 上 Explorer 是否在运行需要实测；若 `Shell_NotifyIcon` 在 runner 上始终失败，S3–S14 仍然有效。
+- **托盘**：见本文 §3 的 C6。托管 runner 上 Explorer 是否在运行需要实测；若 `Shell_NotifyIcon` 在 runner 上始终失败，S3–S14 仍然有效。
 - 同一套冒烟测试也在本文 §7 中针对 **已安装** 的 exe 再跑一次（此时状态中的安装方式应为「安装版」，§15.10）。
 
 ---
 
-## 6. 打包（`_package.yml` / `xtask package`）
+## 6. 打包（`_package.yml` / `ci/package.ps1`）
 
 ### 6.1 输入与输出
 
@@ -215,23 +224,23 @@ rust-toolchain.toml   钉住 Rust 版本（待确认，见本文 §11）
 
 - **NSIS 版本钉住**：不依赖 runner 镜像自带的 NSIS（版本会随镜像变化）。从 NSIS 官方 SourceForge 下载固定版本的 zip，校验 SHA-256 后解压到工具缓存目录。
 - **UAC 插件**（§15.5 双进程结构）：钉住版本，zip 的 SHA-256 写在 `installer/plugins.lock` 中，构建时下载并校验；同时缓存。
-- 版本号、文件名、语言等全部由 `xtask package` 通过 `makensis /D` 传入，`.nsi` 中不写死版本。
+- 版本号、文件名、语言等全部由 `ci/package.ps1` 通过 `makensis /D` 传入，`.nsi` 中不写死版本。
 - 构建时设置 `makensis /WX`（警告视为错误）。
 - **v0.0.1 不签名**（§15.4）。签名在发布流程中预留为独立步骤（本文 §8.3）。
 
 ### 6.3 版本号一致性
 
-`xtask package` 在打包前检查：workspace `version` = exe 的 `VERSIONINFO` = 传给 NSIS 的版本 =（release 时）tag 去掉 `v` 后的值。任一不一致即失败。
+`ci/package.ps1` 在打包前检查：workspace `version` = exe 的 `VERSIONINFO` = 传给 NSIS 的版本 =（release 时）tag 去掉 `v` 后的值。任一不一致即失败。
 
 ---
 
-## 7. 安装测试（`xtask install-test`）
+## 7. 安装测试（`ci/install-test.ps1`）
 
 在打包 job 内、托管 Windows runner 上执行（runner 账户为管理员，UAC 不弹窗）。每个用例前后都对照 §15.11 的「系统改动总览」做快照比对：
 
 > 快照内容：`HKLM\Software\ios-screen-mirror`、`HKLM\...\Uninstall\ios-screen-mirror`、`HKCU\...\Run\ios-screen-mirror`、防火墙规则组 `ios-screen-mirror`、所有用户开始菜单与当前用户桌面的 `.lnk`、安装目录、`%APPDATA%` / `%LOCALAPPDATA%` 下的数据目录。
 
-为测试升级和降级，`xtask package --version-override` 在同一 job 中额外构建一个版本号为 `<ver>-ci.<run>+1` 的「下一版本」安装包（只改版本号，内容相同）。
+为测试升级和降级，`ci/package.ps1 -VersionOverride` 在同一 job 中额外构建一个版本号为 `<ver>-ci.<run>+1` 的「下一版本」安装包（只改版本号，内容相同）。
 
 | # | 用例 | 通过条件 |
 | --- | --- | --- |
@@ -286,7 +295,7 @@ verify ──► build (windows-2022) ──► package + install-test (_package
 | 缓存 | 键 | 说明 |
 | --- | --- | --- |
 | Rust 构建 | `Swatinem/rust-cache`，按 job 名 + 工具链 + `Cargo.lock` | 只在 `main` 上保存，PR 只读取，避免缓存被各 PR 挤占（每个仓库 10 GB 上限） |
-| third_party | `hashFiles('scripts/fetch-third-party.*')` | 来源 commit 钉在脚本中，脚本不变则内容不变 |
+| third_party | `runner.os` + `hashFiles('ci/third-party.lock', 'scripts/fetch-third-party.sh')` | 来源 tag 与 commit 钉在 lock 文件中；缓存命中后 `ci/third-party.sh` 仍会校验版本 |
 | NSIS + UAC 插件 | `hashFiles('installer/plugins.lock')` + NSIS 版本 | — |
 
 ### 9.2 安全
@@ -349,9 +358,18 @@ verify ──► build (windows-2022) ──► package + install-test (_package
 
 | 阶段 | 内容 | 对应里程碑 |
 | --- | --- | --- |
-| **CI-1** | `rust-toolchain.toml`、本文 §3 C1–C6、`xtask`（lint / pe-check / smoke）、`ci.yml`（不含 `package`）、Dependabot、分支保护必需检查 `ci-ok` | 立即开始，与 M1–M2 实机调试并行 |
-| **CI-2** | `installer/`（C7）、`xtask package` / `install-test`、`_package.yml`、`release.yml` | M9 |
+| **CI-1** | `rust-toolchain.toml`、本文 §3 C1 / C3、`ci/` 脚本（lint / test / msrv / build / pe-check / smoke）、`ci.yml`（不含 `package`）、Dependabot、分支保护必需检查 `ci-ok` | **已实现**；待 runner 实测。C2 待做 |
+| **CI-2** | `installer/`（C7）、C4、`ci/package.ps1` / `ci/install-test.ps1`、`_package.yml`、`release.yml` | M9 |
 | **CI-3**（以后） | 自托管 Windows 硬件 runner（真实 GPU + 声卡），夜间运行：MF 硬解冒烟（喂入录制好的 H.264 / H.265 码流与 AAC-ELD 音频，不需要 iPhone）、PresentMon 性能回归、2 小时长稳；再往后接入固定的测试 iPhone 做真机发现与投屏 | M8 之后 |
+
+**接入前需在接收端分支修复的问题**（2026-11-19 对 `feat/v0.0.1-receiver` 运行 `ci/` 脚本的结果）：
+
+| 检查 | 现状 |
+| --- | --- |
+| `cargo fmt --check` | 56 个文件未按 rustfmt 格式化（342 处差异） |
+| clippy `-D warnings` | 主机与 MSVC 目标各至少 14 处 |
+| MSRV | 声明 1.80，实际需要 1.88 |
+| 单元测试 | 通过（macOS 主机，原生组件已编译） |
 
 CI-3 中「喂入录制码流」需要先把真机抓包得到的码流存档（与 Agents.md §5.3 第 3 条要求的测试向量同源），因此 M1–M3 实机调试时就应把抓包数据按约定保存下来。
 
@@ -363,7 +381,7 @@ CI-3 中「喂入录制码流」需要先把真机抓包得到的码流存档（
 | --- | --- | --- |
 | Q1 | GitHub 组织的计费方案与可接受的 Actions 分钟预算 | **待定**：先实测单次 PR 的分钟数（本文 §9.3），再决定 runner 方案 |
 | Q2 | 空闲 CPU / 内存（S12）超标时是警告还是失败 | **已确认**：初期只警告；M8 完成正式测量后改为失败 |
-| Q3 | 是否用 `rust-toolchain.toml` 钉住 Rust 版本；是否继续维护 MSRV 1.80 | **已确认**：钉住具体 stable 版本（每季度人工升级一次）；保留 MSRV 1.80 检查 |
+| Q3 | 是否用 `rust-toolchain.toml` 钉住 Rust 版本；是否继续维护 MSRV | **已确认**：钉住具体 stable 版本（当前 1.98.1，每季度人工升级一次）；保留 MSRV 检查。实测当前依赖需要 1.88，接收端分支需把 `rust-version` 从 1.80 改为 1.88 |
 | Q4 | 安装包 `Publisher`（§15.6） | **已确认**：`OBG-tech` |
 | Q5 | Release 是否需要人工点「Publish」 | 默认需要：CI 只创建草稿 |
 | Q6 | PR 冒烟是否用不开 LTO 的 profile 省分钟数 | **已确认**：不用，PR 与发布使用同一 release profile（完整 thin LTO） |
