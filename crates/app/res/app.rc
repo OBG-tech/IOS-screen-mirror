@@ -1,5 +1,11 @@
 #include <winver.h>
 
+// ISM_VERSION is passed unquoted (e.g. 0.0.1) and stringized here: quoted
+// command-line defines are not portable between rc.exe and llvm-rc.
+#define ISM_STR2(x) #x
+#define ISM_STR(x) ISM_STR2(x)
+#define ISM_VERSION_STR ISM_STR(ISM_VERSION)
+
 1 24 "app.manifest"
 
 VS_VERSION_INFO VERSIONINFO

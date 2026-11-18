@@ -11,7 +11,7 @@ fn main() {
     let version = std::env::var("CARGO_PKG_VERSION").unwrap();
     let parts: Vec<&str> = version.split('.').collect();
     let comma = format!("{},{},{},0", parts[0], parts[1], parts[2]);
-    let macros = [format!("ISM_VERSION_STR=\\\"{version}\\\""), format!("ISM_VERSION_NUM={comma}")];
+    let macros = [format!("ISM_VERSION={version}"), format!("ISM_VERSION_NUM={comma}")];
     let r = embed_resource::compile("res/app.rc", macros.iter());
     if let Err(e) = r.manifest_optional() {
         println!("cargo:warning=windows resources not embedded: {e}");

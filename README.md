@@ -111,15 +111,20 @@ cargo build --release
 
 产物：`target\release\ios-screen-mirror.exe`。C 运行库为静态链接，不依赖 VC++ 运行库。
 
-### 在 macOS / Linux 上交叉编译（未验证）
+### 在 macOS / Linux 上交叉编译
+
+已在 macOS（Apple Silicon）上验证可以产出完整的 `ios-screen-mirror.exe`（含 C 代码、版本信息和清单资源）。
 
 ```bash
-brew install llvm                       # 提供 clang-cl、lld-link、llvm-rc
-cargo install --locked cargo-xwin       # 自动下载 MSVC CRT 与 Windows SDK
+brew install llvm                       # 提供 clang-cl、llvm-lib、llvm-rc
+cargo install --locked cargo-xwin       # 首次构建时自动下载 MSVC CRT 与 Windows SDK
 rustup target add x86_64-pc-windows-msvc
 ./scripts/fetch-third-party.sh
+export PATH="$(brew --prefix llvm)/bin:$PATH"   # Homebrew 的 llvm 不会自动加入 PATH
 cargo xwin build --release --target x86_64-pc-windows-msvc
 ```
+
+链接使用 Rust 自带的 rust-lld，不需要另装 lld。链接时出现的 `LNK4099`（找不到 libcmt 的 pdb）警告可以忽略。
 
 ### 只做检查和测试
 

@@ -179,7 +179,7 @@ airplay, aac-eld, win-platform, i18n: no internal dependencies
 - Rust stable with the `x86_64-pc-windows-msvc` target.
 - Third-party sources: run `scripts/fetch-third-party.sh` (macOS/Linux) or `scripts\fetch-third-party.ps1` (Windows). Pinned to UxPlay `v1.73.7` and fdk-aac `v2.0.3`.
 - Native Windows build: Visual Studio Build Tools (MSVC + Windows SDK).
-- Cross-compiling from macOS/Linux (unverified): LLVM (`clang-cl`, `lld-link`, `llvm-rc`) and `cargo-xwin`.
+- Cross-compiling from macOS/Linux (verified on macOS arm64): Homebrew LLVM on `PATH` (`clang-cl`, `llvm-lib`, `llvm-rc`) and `cargo-xwin`; linking uses the bundled rust-lld. `LNK4099` warnings about missing libcmt pdbs are harmless.
 
 ### 5.2 Commands
 
@@ -187,7 +187,7 @@ airplay, aac-eld, win-platform, i18n: no internal dependencies
 cargo test --workspace                                         # host unit tests
 cargo check --workspace --all-targets --target x86_64-pc-windows-msvc
 cargo build --release                                          # on Windows
-cargo xwin build --release --target x86_64-pc-windows-msvc     # cross build, unverified
+cargo xwin build --release --target x86_64-pc-windows-msvc     # cross build (needs LLVM on PATH)
 ```
 
 - When the C toolchain for the target is missing (e.g. `cargo check` for MSVC from macOS) or `ISM_SKIP_NATIVE` is set, build scripts skip the C build and set `cfg(ism_no_fairplay)` / `cfg(ism_no_fdk)`. The code then compiles and returns an *unavailable* error at runtime.
