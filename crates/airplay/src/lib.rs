@@ -14,6 +14,7 @@ pub mod mirror_stream;
 pub mod net;
 pub mod pairing;
 pub mod receiver;
+mod rng;
 pub mod rtsp;
 pub mod timing;
 

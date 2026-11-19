@@ -13,7 +13,6 @@ use aes_gcm::aead::consts::U16;
 use aes_gcm::aead::{AeadInPlace, KeyInit};
 use aes_gcm::{AesGcm, Nonce, Tag};
 use plist::{Dictionary, Value};
-use rand::Rng;
 use sha2::{Digest, Sha512};
 use std::time::{Duration, Instant};
 
@@ -23,7 +22,7 @@ pub const PIN_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Random 4-digit PIN.
 pub fn generate_pin() -> String {
-    format!("{:04}", rand::thread_rng().gen_range(0..10_000))
+    format!("{:04}", rand::random_range(0..10_000u32))
 }
 
 /// Result of a successful PIN pairing.
