@@ -1,0 +1,17 @@
+[package]
+name = "settings-ui"
+description = "egui settings window, run as `ios-screen-mirror.exe --settings` child process (§8.2)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ism-common = { workspace = true }
+i18n = { workspace = true }
+eframe = { workspace = true }
+tracing = { workspace = true }
+crossbeam-channel = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+win-platform = { workspace = true }

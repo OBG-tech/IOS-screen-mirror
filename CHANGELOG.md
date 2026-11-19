@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Contributor rules for this file are in [AGENTS.md §6.6](AGENTS.md#66-changelog-and-versioning).
+
+## [Unreleased]
+
+### Added
+
+- AirPlay screen-mirroring receiver for Windows 10 1809+ / Windows 11 x64 (v0.0.1 scope, see `docs/v0.0.1-design.md`): mDNS discovery, pair-setup / pair-verify / FairPlay handshake, H.264 and H.265 hardware decoding, AAC-ELD audio over WASAPI with hot device switching, on-screen PIN pairing, tray icon, egui settings window and zh-CN / en-US UI.
+
+### Fixed
+
+- The firewall warning stayed on after the user clicked "Allow" in the Windows Firewall prompt. The rules Windows creates from that prompt (`TCP/UDP Query User{…}`) are now counted, and the status updates as soon as firewall rules or profiles change, without restarting (§4.2).
+- The "public network" warning was shown on a Private network when an idle VPN or virtual adapter (for example Radmin VPN) was on a Public network. Only adapters that carry traffic are considered now. When a network adapter is chosen in settings, its own network category is used (§4.2).
+- The PIN window flashed and closed at once when an iPhone started pairing, so the PIN could not be read. It now stays open until pairing succeeds, the device is locked out, or 60 s pass (§4.5).
+- iOS showed "Unable to connect" after the correct PIN was entered. PIN pairing requests sent to `/pair-setup-pin`, including the 64-byte proof field iOS uses, are now accepted (§4.5).
+
+[Unreleased]: https://github.com/OBG-tech/IOS-screen-mirror/commits/HEAD
