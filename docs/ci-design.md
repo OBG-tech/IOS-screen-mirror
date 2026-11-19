@@ -138,7 +138,7 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 
 - **只改文档**（`docs/**`、任意 `*.md`、`LICENSE*`）时，编译类 job（含 `lint`）全部跳过，`ci-ok` 仍会报告结果，因此分支保护只需要把 `ci-ok` 设为必需检查。只改文档的 PR 同样需要手动触发一次（耗时 ~3 分钟）。
 - **不跑 macOS job**：macOS runner 按 10 倍分钟数计费，而交叉编译（`cargo xwin`）是开发者本地的工作方式，Windows job 已覆盖 MSVC 目标。
-- **MSRV**：`ci/msrv.sh` 以 `Cargo.toml` 中的 `rust-version` 跑一次 `cargo check --workspace`（只 check、不 test，跳过原生 C 编译），保证声明真实。**实测**（2026-11-19）：`Cargo.lock` 中的 `idna_adapter`、`icu_*` 2.4 需要 Rust **1.88**，1.80 无法构建，`rust-version` 已改为 `1.88`（本文 §11 Q3）。
+- **MSRV**：`ci/msrv.sh` 以 `Cargo.toml` 中的 `rust-version` 跑一次 `cargo check --workspace`（只 check、不 test，跳过原生 C 编译），保证声明真实。**实测**（2026-11-19）：`Cargo.lock` 中的 `idna_adapter`、`icu_*` 2.4 需要 Rust **1.88**，1.80 无法构建，`rust-version` 已改为 `1.88`（本文 §11 Q3）。 2026-11-20：aes 0.9 需要 Rust **1.89**，`rust-version` 随之改为 `1.89`。
 
 ### 4.3 `windows` job 步骤
 

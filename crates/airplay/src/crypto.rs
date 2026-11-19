@@ -2,7 +2,7 @@
 //!
 //! Derivation follows UxPlay; verification item §16 #3.
 
-use aes::cipher::{BlockDecryptMut, KeyIvInit, StreamCipher};
+use aes::cipher::{Array, BlockModeDecrypt, KeyIvInit, StreamCipher};
 use sha2::{Digest, Sha512};
 
 pub type Aes128Ctr = ctr::Ctr128BE<aes::Aes128>;
@@ -71,16 +71,15 @@ impl AudioCipher {
             return;
         }
         let mut dec = Aes128CbcDec::new(&self.key.into(), &self.iv.into());
-        for block in buf[..n].as_chunks_mut::<16>().0 {
-            dec.decrypt_block_mut(block.as_mut_slice().into());
-        }
+        let (blocks, _) = buf[..n].as_chunks_mut::<16>();
+        dec.decrypt_blocks(Array::cast_slice_from_core_mut(blocks));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aes::cipher::BlockEncryptMut;
+    use aes::cipher::BlockModeEncrypt;
 
     #[test]
     fn ctr_is_continuous() {
@@ -102,11 +101,34 @@ mod tests {
         let plain: Vec<u8> = (0..37u8).collect();
         let mut enc = plain.clone();
         let mut e = cbc::Encryptor::<aes::Aes128>::new(&key.into(), &iv.into());
-        for b in enc[..32].as_chunks_mut::<16>().0 {
-            e.encrypt_block_mut(b.as_mut_slice().into());
-        }
+        let (blocks, _) = enc[..32].as_chunks_mut::<16>();
+        e.encrypt_blocks(Array::cast_slice_from_core_mut(blocks));
         AudioCipher::new(key, iv).decrypt(&mut enc);
         assert_eq!(enc, plain);
+    }
+
+    /// Outputs recorded with aes 0.8 / ctr 0.9 / cbc 0.1 / sha2 0.10, so a
+    /// RustCrypto upgrade cannot silently change the session crypto (§4.4).
+    #[test]
+    fn known_answers() {
+        let sk = mix_session_key(&[0x11; 16], &[0x22; 32]);
+        assert_eq!(hex::encode(sk), "2740c49c5e84d613ca07a08e81c3fe81");
+        let (k, iv) = video_key_iv(&sk, 0xDEAD_BEEF_1234);
+        assert_eq!(hex::encode(k), "64f9a5ad8fe75466b386309ab80e04ea");
+        assert_eq!(hex::encode(iv), "ef4c6b015d46494988cdd348defaf188");
+        let mut v: Vec<u8> = (0..64u8).collect();
+        VideoCipher::new(&sk, 0xDEAD_BEEF_1234).decrypt(&mut v);
+        assert_eq!(
+            hex::encode(v),
+            "94b087ca2f9b9d2a5be6d009042738c2e0493512ff935693b57268e7d667596f\
+             0db81e4d31a7dd667624bcb9dac1ef41a328d4b5a636b60c345190caa13e076a"
+        );
+        let mut a: Vec<u8> = (0..37u8).collect();
+        AudioCipher::new([0x33; 16], [0x44; 16]).decrypt(&mut a);
+        assert_eq!(
+            hex::encode(a),
+            "535e9484ed829657a7d3be860751bbfe285fa0d2cdc9f7267729ee0d669d71672021222324"
+        );
     }
 
     #[test]
