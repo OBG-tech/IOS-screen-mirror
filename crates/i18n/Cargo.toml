@@ -1,0 +1,10 @@
+[package]
+name = "i18n"
+description = "Compile-time UI string tables (zh-CN / en-US), see design §8.4"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { workspace = true }
