@@ -1,0 +1,5 @@
+# Files read by bash must keep LF line endings, also on Windows checkouts
+# (core.autocrlf=true on GitHub's Windows runners). With CRLF, bash keeps the
+# trailing CR in the last field of each line, e.g. the pinned commit SHAs.
+*.sh                text eol=lf
+ci/third-party.lock text eol=lf

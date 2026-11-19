@@ -23,6 +23,8 @@ playfair_tag=""
 fdk_tag=""
 need_fetch=0
 while read -r name url tag sha; do
+    # Tolerate CRLF checkouts (see .gitattributes): drop a trailing CR.
+    sha="${sha%$'\r'}"
     [[ -z "$name" || "$name" == \#* ]] && continue
     case "$name" in
         playfair) playfair_tag="$tag" ;;
