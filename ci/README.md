@@ -79,7 +79,7 @@ Windows（PowerShell 7）：
 | clippy `-D warnings` | 主机与 MSVC 目标的 21 处问题已修复，无行为改动；`app/src/win/audio.rs` 中 `Msg::Frame` 的 `large_enum_variant` 显式 `allow`：装箱会导致每个音频帧一次堆分配（AGENTS.md §3.1 第 5 条） |
 | MSRV | `rust-version` 从 1.80 改为 1.88 |
 
-在 macOS 上已通过：`lint.sh`、`test.sh`（原生组件已编译，54 个测试）、`msrv.sh`、MSVC 目标 `cargo check` 零警告；`cargo xwin` 交叉构建的 release exe 通过与 `pe-check.ps1` 相同规则的 PE 检查（Python 复刻）。PowerShell 脚本与 workflow 仍待在 GitHub runner 上首次运行。
+在 macOS 上已通过：`lint.sh`、`test.sh`（原生组件已编译，54 个测试）、`msrv.sh`、MSVC 目标 `cargo check` 零警告；`cargo xwin` 交叉构建的 release exe 通过与 `pe-check.ps1` 相同规则的 PE 检查（Python 复刻）。整条 workflow（含 `build-release.ps1`、`pe-check.ps1`、`smoke.ps1`）已在 GitHub runner 上全部通过（run 44482671119，`ceea9e3`）；Windows 专属代码仍未在真实硬件上测试。
 
 ## 已知限制（首次 runner 运行发现）
 
