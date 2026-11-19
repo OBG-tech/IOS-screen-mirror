@@ -10,10 +10,9 @@ use super::srp::SrpServer;
 use super::PairingError;
 use crate::DeviceIdentity;
 use aes_gcm::aead::consts::U16;
-use aes_gcm::aead::{AeadInPlace, KeyInit};
+use aes_gcm::aead::{AeadInOut, KeyInit};
 use aes_gcm::{AesGcm, Nonce, Tag};
 use plist::{Dictionary, Value};
-use rand::Rng;
 use sha2::{Digest, Sha512};
 use std::time::{Duration, Instant};
 
@@ -23,7 +22,7 @@ pub const PIN_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Random 4-digit PIN.
 pub fn generate_pin() -> String {
-    format!("{:04}", rand::thread_rng().gen_range(0..10_000))
+    format!("{:04}", rand::random_range(0..10_000u32))
 }
 
 /// Result of a successful PIN pairing.
@@ -147,18 +146,19 @@ impl PinPairing {
             iv[15] = iv[15].wrapping_add(1);
             let mut client_pk = [0u8; 32];
             client_pk.copy_from_slice(epk);
-            gcm.decrypt_in_place_detached(
-                Nonce::<U16>::from_slice(&iv),
+            let tag = Tag::<U16>::try_from(tag).map_err(|_| PairingError::Malformed)?;
+            gcm.decrypt_inout_detached(
+                &Nonce::<U16>::from(iv),
                 b"",
-                &mut client_pk,
-                Tag::from_slice(tag),
+                client_pk.as_mut_slice().into(),
+                &tag,
             )
             .map_err(|_| PairingError::BadSignature)?;
 
             iv[15] = iv[15].wrapping_add(1);
             let mut our_pk = identity.public_key();
             let our_tag = gcm
-                .encrypt_in_place_detached(Nonce::<U16>::from_slice(&iv), b"", &mut our_pk)
+                .encrypt_inout_detached(&Nonce::<U16>::from(iv), b"", our_pk.as_mut_slice().into())
                 .map_err(|_| PairingError::Malformed)?;
             let mut r = Dictionary::new();
             r.insert("epk".into(), Value::Data(our_pk.to_vec()));
@@ -216,6 +216,46 @@ mod tests {
     use super::super::srp::client;
     use super::*;
 
+    /// Outputs recorded with aes-gcm 0.10 and ed25519-dalek / x25519-dalek 2, so
+    /// a RustCrypto or dalek upgrade cannot silently change pairing (§4.5).
+    #[test]
+    fn known_answers() {
+        use ed25519_dalek::{Signer, SigningKey};
+        let gcm = Aes128Gcm16::new(&[0x55u8; 16].into());
+        let mut buf = [0x66u8; 32];
+        let tag = gcm
+            .encrypt_inout_detached(
+                &Nonce::<U16>::from([0x77u8; 16]),
+                b"",
+                buf.as_mut_slice().into(),
+            )
+            .unwrap();
+        assert_eq!(
+            hex::encode(buf),
+            "1f154d8c3f35d0e0d8cc655b9ebc5bc3c10e3bafb80c23d3a28ec71302222d8a"
+        );
+        assert_eq!(hex::encode(tag), "7d22d6f8967cc605a9f6406d1a1c766e");
+
+        let sk = SigningKey::from_bytes(&[0x88; 32]);
+        assert_eq!(
+            hex::encode(sk.verifying_key().to_bytes()),
+            "b2491d9502ae28630a2bacb2e0c74510ffcdd328c334ff3e1393e75b2d31e7dc"
+        );
+        assert_eq!(
+            hex::encode(sk.sign(b"airplay").to_bytes()),
+            "120bc9604769b4e9a37ccc02cd59827e9c301b0638488fce3b48e9b725ad1c2e\
+             8cfacad32afa4cf3c6d90a4737110fb42d6c9491a5b8f02d0a7fdb443a61300f"
+        );
+        let x = x25519_dalek::StaticSecret::from([0x99u8; 32]);
+        assert_eq!(
+            hex::encode(
+                x.diffie_hellman(&x25519_dalek::PublicKey::from([0xAAu8; 32]))
+                    .to_bytes()
+            ),
+            "7d89e00d2912a7829d54898285c145d4f533e0e729474d891479517332ed1301"
+        );
+    }
+
     fn dict(pairs: Vec<(&str, Value)>) -> Vec<u8> {
         let mut d = Dictionary::new();
         for (k, v) in pairs {
@@ -267,7 +307,11 @@ mod tests {
         iv[15] += 1;
         let mut client_pk = [9u8; 32];
         let tag = gcm
-            .encrypt_in_place_detached(Nonce::<U16>::from_slice(&iv), b"", &mut client_pk)
+            .encrypt_inout_detached(
+                &Nonce::<U16>::from(iv),
+                b"",
+                client_pk.as_mut_slice().into(),
+            )
             .unwrap();
         let (_, paired) = p
             .handle(

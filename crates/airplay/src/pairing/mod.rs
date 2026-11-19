@@ -7,7 +7,6 @@ mod srp;
 use crate::crypto::Aes128Ctr;
 use aes::cipher::{KeyIvInit, StreamCipher};
 use ed25519_dalek::{Signature, Signer, Verifier, VerifyingKey};
-use rand::rngs::OsRng;
 use sha2::{Digest, Sha512};
 use x25519_dalek::{PublicKey as XPublic, StaticSecret};
 
@@ -76,7 +75,7 @@ impl PairVerify {
             let theirs: [u8; 32] = body[4..36].try_into().unwrap();
             let their_ed = VerifyingKey::from_bytes(body[36..68].try_into().unwrap())
                 .map_err(|_| PairingError::Malformed)?;
-            let secret = StaticSecret::random_from_rng(OsRng);
+            let secret = StaticSecret::from(crate::rng::bytes::<32>());
             let ours = XPublic::from(&secret).to_bytes();
             let shared = secret.diffie_hellman(&XPublic::from(theirs)).to_bytes();
 
@@ -155,8 +154,8 @@ mod tests {
     #[test]
     fn pair_verify_roundtrip() {
         let server = DeviceIdentity::generate();
-        let client_ed = SigningKey::generate(&mut OsRng);
-        let client_x = StaticSecret::random_from_rng(OsRng);
+        let client_ed = SigningKey::from_bytes(&crate::rng::bytes());
+        let client_x = StaticSecret::from(crate::rng::bytes::<32>());
         let client_xpub = XPublic::from(&client_x).to_bytes();
 
         let mut pv = PairVerify::default();
