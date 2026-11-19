@@ -15,7 +15,7 @@ Contributor rules for this file are in [AGENTS.md §6.6](AGENTS.md#66-changelog-
 ### Changed
 
 - Starting the program now opens the settings window as well as the tray icon. Autostart at sign-in passes the new `--tray` flag and stays in the tray; an existing autostart entry is updated on the next start (§8.2).
-- Building from source now requires Rust 1.88 or newer (`rust-version` in `Cargo.toml`); the locked dependencies already needed it, so 1.80 could not build the project.
+- Building from source now requires Rust 1.89 or newer (`rust-version` in `Cargo.toml`). The locked dependencies already needed 1.88, so 1.80 could not build the project; the AES library (aes 0.9) needs 1.89.
 
 ### Fixed
 
