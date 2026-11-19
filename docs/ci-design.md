@@ -193,12 +193,15 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 | S11 | 第二次启动 exe | 第二个进程在 10 s 内退出，第一个进程仍在运行（单实例，§10） |
 | S12 | 空闲采样：静置 10 s，读取进程 CPU 时间增量与工作集 | **初期只记录到 job summary 并在超出时警告**：CPU 时间增量 > 100 ms、工作集 > 15 MB（§2）。M8 正式测量后改为失败（本文 §11 Q2） |
 | S13 | IPC `shutdown` | 进程 5 s 内退出，退出码 0 |
-| S14 | 事后检查 | `crash\` 目录为空；日志中没有 `ERROR` 级别记录和 `panicked at` |
+| S14 | 事后检查 | `crash\` 目录为空；日志中没有 `ERROR` 级别记录和 `panicked at`。唯一例外记为警告：`settings*.log` 中设置窗口因「requires opengl 2.0+」退出（见下文「首次 runner 运行结果」） |
 
 说明：
 
 - **mDNS**（§16 #2 尚未验证）：CI-1 不检查 mDNS 发布。`get_status` 返回的 `problems`（含 `mdns_failed`）会记录在 job summary 中；§16 #2 在真机上验证后，再决定是否加入 `DnsServiceBrowse` 检查。
 - **执行顺序**：S2 → S3–S9 → S12 → S11 → S13 → S10（第二轮）→ S13 → S14。S12 放在 S11 之前，避免二次启动打开的设置窗口影响空闲采样；S11 打开的设置子进程在第一轮结束后被清理。
+- **首次 runner 运行结果**（2026-11-19，windows-2022）：S2–S13 全部通过；runner 无 GPU 与声卡，`list_gpus` 返回 `cpu_only: true`，`list_audio_devices` 为空，状态中的问题为 `public_network`、`cpu_decode`。
+  - **S12**：空闲 10 s CPU 时间 0 ms；工作集 19.8 MB，**超出 15 MB 预算**（按 Q2 只警告），留待 M8 测量与优化。
+  - **设置窗口无法打开**：S11 的二次启动会打开设置窗口，而 eframe 的 glow 后端需要 OpenGL 2.0+；没有 GPU 驱动的 Windows 只有系统自带的 OpenGL 1.1，设置子进程记录 ERROR 后退出（主进程不受影响）。这同样会发生在没有 GPU 驱动的虚拟机和远程桌面会话中（§5.2.2 明确支持虚拟机），属于**产品问题**，需单独决策（例如改用 wgpu 后端以使用 D3D / WARP，或附带软件 OpenGL）。在修复前，S14 把这一条记为警告而不是失败。
 - **shutdown 回复**：主线程把 `ok` 交给 IPC 线程后立即退出消息循环，进程可能在回复写出前结束，因此 S13 以退出码为准，管道被关闭不算失败。
 - **防火墙**：托管 runner 上 Windows 防火墙的状态不可控。冒烟测试只连接回环地址，不依赖入站规则；`--firewall add/remove` 在本文 §7 安装测试中验证（runner 以管理员运行）。
 - **托盘**：见本文 §3 的 C6。托管 runner 上 Explorer 是否在运行需要实测；若 `Shell_NotifyIcon` 在 runner 上始终失败，S3–S14 仍然有效。

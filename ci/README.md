@@ -33,7 +33,7 @@ CI 脚本（CI-1 阶段，设计见 [`docs/ci-design.md`](../docs/ci-design.md)�
 | S11 | 第二次启动 10 s 内退出，第一个实例仍在运行 |
 | S13 | IPC `shutdown` 后 5 s 内以 0 退出 |
 | S10 | 占住 7000 后重新启动：控制端口后移、`/info` 正常、`pi` 不变 |
-| S14 | `crash\` 为空，日志无 `ERROR` / panic |
+| S14 | `crash\` 为空，日志无 `ERROR` / panic。唯一例外（记为警告）：设置窗口因缺少 OpenGL 2.0+ 无法打开，见下文「已知限制」 |
 
 S1（`--version`）待程序实现该参数后再加；版本号目前由 `pe-check.ps1` 从 VERSIONINFO 检查。数据目录通过 `APPDATA` / `LOCALAPPDATA` 隔离到临时目录，失败时日志（不含 `identity.toml`）作为 artifact 上传。
 
@@ -80,3 +80,8 @@ Windows（PowerShell 7）：
 | MSRV | `rust-version` 从 1.80 改为 1.88 |
 
 在 macOS 上已通过：`lint.sh`、`test.sh`（原生组件已编译，54 个测试）、`msrv.sh`、MSVC 目标 `cargo check` 零警告；`cargo xwin` 交叉构建的 release exe 通过与 `pe-check.ps1` 相同规则的 PE 检查（Python 复刻）。PowerShell 脚本与 workflow 仍待在 GitHub runner 上首次运行。
+
+## 已知限制（首次 runner 运行发现）
+
+- **设置窗口需要 OpenGL 2.0+**：GitHub Windows runner 没有 GPU 驱动，只有系统自带的 OpenGL 1.1，S11 打开的设置窗口会以「egui_glow requires opengl 2.0+」退出。没有 GPU 驱动的虚拟机与远程桌面会话同样如此，这是产品问题，修复前 S14 只把这一条记为警告。
+- **空闲工作集**：S12 实测 19.8 MB，超出 15 MB 预算（只警告，M8 处理）。

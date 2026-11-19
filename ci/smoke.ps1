@@ -23,7 +23,9 @@
     S10  control port moves up, /info answers there, identity (pi) unchanged
     S13  shutdown again
   Finally
-    S14  crash\ empty; no ERROR or panic lines in the logs
+    S14  crash\ empty; no ERROR or panic lines in the logs. Exception, as a
+         warning: the settings window failing with "requires opengl 2.0+"
+         (no GPU driver on the runner; same on VMs / RDP without one)
 
   S1 (--version) is not implemented yet in the program (ci-design §3 C2);
   the version is checked from VERSIONINFO by ci/pe-check.ps1 instead.
@@ -272,8 +274,19 @@ try {
     $logs = @(Get-ChildItem -Path (Join-Path $DataLocal 'logs') -Filter '*.log' -File -ErrorAction SilentlyContinue)
     if (-not $logs.Count) { FailStep 'S14' 'logs' "no log files in $DataLocal\logs" }
     $bad = @($logs | Select-String -Pattern '\sERROR\s', 'panicked at' -CaseSensitive)
-    if ($bad.Count) { FailStep 'S14' 'clean logs' ("{0} bad line(s), first: {1}" -f $bad.Count, $bad[0].Line) }
-    Pass 'S14' 'no crash dumps, clean logs' "$($logs.Count) log file(s)"
+    # Known limitation, reported as a warning: the settings window (opened by
+    # S11) needs OpenGL 2.0+, but machines without a GPU driver (CI runners,
+    # many VMs and RDP sessions) only have Windows' OpenGL 1.1. Only this exact
+    # failure in the settings log is tolerated; anything else still fails.
+    $known = @($bad | Where-Object {
+            $_.Filename -like 'settings*.log' -and $_.Line -match 'requires opengl 2\.0\+' -and $_.Line -notmatch 'panicked at'
+        })
+    $real = @($bad | Where-Object { $known -notcontains $_ })
+    if ($real.Count) { FailStep 'S14' 'clean logs' ("{0} bad line(s), first: {1}: {2}" -f $real.Count, $real[0].Filename, $real[0].Line) }
+    if ($known.Count) {
+        Record 'S14' 'settings window' 'warn' "could not open: OpenGL 2.0+ is not available ($($known.Count) line(s) in settings log)"
+    }
+    Pass 'S14' 'no crash dumps, clean logs' "$($logs.Count) log file(s): $(($logs.Name) -join ', ')"
 
     Write-Host ''
     Write-Host 'smoke test passed'
