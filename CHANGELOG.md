@@ -14,10 +14,12 @@ Contributor rules for this file are in [AGENTS.md §6.6](AGENTS.md#66-changelog-
 
 ### Changed
 
+- Starting the program now opens the settings window as well as the tray icon. Autostart at sign-in passes the new `--tray` flag and stays in the tray; an existing autostart entry is updated on the next start (§8.2).
 - Building from source now requires Rust 1.88 or newer (`rust-version` in `Cargo.toml`); the locked dependencies already needed it, so 1.80 could not build the project.
 
 ### Fixed
 
+- The settings window stayed open after the main program exited or crashed. It now closes with the main program, and a settings window is never shown when the main program is not running (§8.2).
 - The firewall warning stayed on after the user clicked "Allow" in the Windows Firewall prompt. The rules Windows creates from that prompt (`TCP/UDP Query User{…}`) are now counted, and the status updates as soon as firewall rules or profiles change, without restarting (§4.2).
 - The "public network" warning was shown on a Private network when an idle VPN or virtual adapter (for example Radmin VPN) was on a Public network. Only adapters that carry traffic are considered now. When a network adapter is chosen in settings, its own network category is used (§4.2).
 - The PIN window flashed and closed at once when an iPhone started pairing, so the PIN could not be read. It now stays open until pairing succeeds, the device is locked out, or 60 s pass (§4.5).

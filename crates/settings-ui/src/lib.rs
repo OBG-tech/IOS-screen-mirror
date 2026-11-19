@@ -13,10 +13,53 @@ use ism_common::config::{
 };
 use ism_common::ipc::{Request, Response};
 use ism_common::status::{AudioDeviceInfo, GpuList, InstallKind, NetworkCategory, Status};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+/// How long the window gets to close by itself after the main process is
+/// gone before the process exits anyway (a minimised window may not repaint).
+const ORPHAN_EXIT_GRACE: Duration = Duration::from_secs(2);
 
 /// Entry point for `--settings`. Returns the process exit code.
+///
+/// The window is a front end of the tray process (§8.2): it only opens when
+/// the main process answers on the IPC pipe, and it closes as soon as that
+/// pipe breaks (the main process exited or crashed).
 pub fn run(os_locale: String) -> i32 {
+    let (tx, rx) = unbounded();
+    // The egui context only exists once the window is created; pushes that
+    // arrive earlier are queued in `rx` and drained on the first frame.
+    let ctx_slot: Arc<OnceLock<egui::Context>> = Arc::new(OnceLock::new());
+    let wake: Arc<dyn Fn() + Send + Sync> = {
+        let slot = ctx_slot.clone();
+        Arc::new(move || {
+            if let Some(ctx) = slot.get() {
+                ctx.request_repaint();
+            }
+        })
+    };
+    let on_lost: Box<dyn FnOnce() + Send> = {
+        let slot = ctx_slot.clone();
+        Box::new(move || {
+            tracing::info!("main process is gone; closing the settings window");
+            if let Some(ctx) = slot.get() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                ctx.request_repaint();
+            }
+            std::thread::sleep(ORPHAN_EXIT_GRACE);
+            std::process::exit(0);
+        })
+    };
+    let conn = match Client::connect(tx, wake, on_lost) {
+        Ok(c) => Conn::Ok(c),
+        Err(ConnectError::VersionMismatch) => Conn::Failed(Key::SetReopen),
+        Err(ConnectError::Io(e)) => {
+            // No main process to talk to: never show an orphaned window.
+            tracing::warn!(error = %e, "cannot connect to main process; not opening settings");
+            return 1;
+        }
+    };
+
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([600.0, 520.0])
@@ -26,7 +69,10 @@ pub fn run(os_locale: String) -> i32 {
     let r = eframe::run_native(
         "ios-screen-mirror",
         options,
-        Box::new(move |cc| Ok(Box::new(SettingsApp::new(cc, os_locale)))),
+        Box::new(move |cc| {
+            let _ = ctx_slot.set(cc.egui_ctx.clone());
+            Ok(Box::new(SettingsApp::new(cc, os_locale, conn, rx)))
+        }),
     );
     match r {
         Ok(()) => 0,
@@ -91,19 +137,13 @@ fn load_cjk_font(ctx: &egui::Context) {
 }
 
 impl SettingsApp {
-    fn new(cc: &eframe::CreationContext<'_>, os_locale: String) -> Self {
+    fn new(
+        cc: &eframe::CreationContext<'_>,
+        os_locale: String,
+        conn: Conn,
+        rx: Receiver<Event>,
+    ) -> Self {
         load_cjk_font(&cc.egui_ctx);
-        let (tx, rx) = unbounded();
-        let ctx = cc.egui_ctx.clone();
-        let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || ctx.request_repaint());
-        let conn = match Client::connect(tx, wake) {
-            Ok(c) => Conn::Ok(c),
-            Err(ConnectError::VersionMismatch) => Conn::Failed(Key::SetReopen),
-            Err(ConnectError::Io(e)) => {
-                tracing::warn!(error = %e, "cannot connect to main process");
-                Conn::Failed(Key::SetDisconnected)
-            }
-        };
         let mut app = SettingsApp {
             os_locale,
             conn,
@@ -175,11 +215,15 @@ impl SettingsApp {
         }
     }
 
-    fn drain_events(&mut self) {
+    fn drain_events(&mut self, ctx: &egui::Context) {
         while let Ok(e) = self.events.try_recv() {
             match e {
                 Event::Status(s) => self.status = Some(s),
-                Event::Disconnected => self.conn = Conn::Failed(Key::SetDisconnected),
+                Event::Disconnected => {
+                    // The main process is gone: the window follows it (§8.2).
+                    self.conn = Conn::Failed(Key::SetDisconnected);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
             }
         }
     }
@@ -529,7 +573,7 @@ fn quality_label(q: QualityCap, l: Lang) -> &'static str {
 
 impl eframe::App for SettingsApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.drain_events();
+        self.drain_events(ctx);
         let l = self.lang();
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(
             l.tr(Key::SettingsTitle).into(),

@@ -101,7 +101,7 @@ struct App {
 // Entry point
 // ---------------------------------------------------------------------------
 
-pub fn run() -> i32 {
+pub fn run(show_settings: bool) -> i32 {
     let paths = Paths::from_env();
     let _log = crate::logging::init(&paths.logs(), "main");
     crash::install(paths.crash());
@@ -132,7 +132,14 @@ pub fn run() -> i32 {
     shell::set_app_user_model_id(APP_USER_MODEL_ID);
 
     let code = match App::create(paths) {
-        Some(()) => message_loop(),
+        Some(()) => {
+            // A normal launch shows the settings window; autostart (`--tray`)
+            // stays silent in the tray (§8.2).
+            if show_settings {
+                with_app(|a| a.open_settings());
+            }
+            message_loop()
+        }
         None => 1,
     };
     APP.with(|a| {
@@ -770,8 +777,9 @@ impl App {
 
     fn sync_autostart(&self, on: bool) {
         let r = if on {
-            // Also repairs a stale path after the portable folder moved.
-            registry::autostart_set(APP_NAME, &current_exe())
+            // Also repairs a stale path after the portable folder moved, and
+            // adds `--tray` to values written by older versions.
+            registry::autostart_set(APP_NAME, &current_exe(), crate::cli::TRAY_FLAG)
         } else {
             registry::autostart_remove(APP_NAME)
         };

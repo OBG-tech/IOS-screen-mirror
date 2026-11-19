@@ -16,12 +16,33 @@ pub enum Event {
     Disconnected,
 }
 
+/// How long to keep retrying while the main process has no free pipe
+/// instance (it is starting up, or is between two `accept`s).
+#[cfg(windows)]
+const OPEN_RETRY: std::time::Duration = std::time::Duration::from_secs(3);
+
 fn open_pipe() -> io::Result<File> {
     #[cfg(windows)]
     {
+        const ERROR_FILE_NOT_FOUND: i32 = 2;
+        const ERROR_PIPE_BUSY: i32 = 231;
         let sid =
             win_platform::pipe::current_user_sid().map_err(|e| io::Error::other(e.to_string()))?;
-        win_platform::pipe::connect(&ipc::pipe_name(&sid))
+        let name = ipc::pipe_name(&sid);
+        let deadline = std::time::Instant::now() + OPEN_RETRY;
+        loop {
+            match win_platform::pipe::connect(&name) {
+                Err(e)
+                    if matches!(
+                        e.raw_os_error(),
+                        Some(ERROR_FILE_NOT_FOUND | ERROR_PIPE_BUSY)
+                    ) && std::time::Instant::now() < deadline =>
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                r => return r,
+            }
+        }
     }
     #[cfg(not(windows))]
     {
@@ -61,10 +82,13 @@ fn hello(f: &mut File) -> Result<(), ConnectError> {
 
 impl Client {
     /// Connect both channels; pushes go to `events` and `wake` is called on
-    /// each so the UI repaints.
+    /// each so the UI repaints. When the push connection breaks (the main
+    /// process exited or crashed), `Event::Disconnected` is sent and then
+    /// `on_lost` runs on the push thread.
     pub fn connect(
         events: Sender<Event>,
         wake: Arc<dyn Fn() + Send + Sync>,
+        on_lost: Box<dyn FnOnce() + Send>,
     ) -> Result<Arc<Client>, ConnectError> {
         let mut conn = open_pipe().map_err(ConnectError::Io)?;
         hello(&mut conn)?;
@@ -89,6 +113,7 @@ impl Client {
                     wake();
                 }
                 wake();
+                on_lost();
             })
             .map_err(ConnectError::Io)?;
         Ok(Arc::new(Client {

@@ -18,7 +18,7 @@ use crate::cli::Mode;
 
 pub fn run(mode: Mode) -> i32 {
     match mode {
-        Mode::Run => app::run(),
+        Mode::Run { show_settings } => app::run(show_settings),
         Mode::Settings => {
             let paths = crate::paths::Paths::from_env();
             let _guard = crate::logging::init(&paths.logs(), "settings");

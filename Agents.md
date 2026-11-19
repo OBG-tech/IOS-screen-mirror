@@ -269,7 +269,8 @@ Use these details to resolve ambiguity when implementing or reviewing.
 - **Drift compensation (§7).** Every 500 ms, compare ring-buffer fill with the target. Beyond ±5 ms, insert or drop one interpolated sample per 480-sample frame.
 - **Closing the mirror window disconnects** the session (§12 #3).
 - **Second launch** activates the running instance (opens settings) and exits (§10).
-- **Autostart** writes `HKCU\…\Run\ios-screen-mirror`. If enabled, its path is repaired on every start (§10).
+- **Autostart** writes `HKCU\…\Run\ios-screen-mirror` as `"<exe>" --tray`. If enabled, its path is repaired on every start (§10).
+- **Settings window follows the main process (§8.2).** A normal launch opens it; `--tray` (autostart) does not. It only opens when the IPC pipe connects and closes when the pipe breaks.
 - **Install kind (§15.10).** The program is *Installed* when its exe directory equals `HKLM\Software\ios-screen-mirror\InstallDir`, otherwise *Portable*.
 
 ---

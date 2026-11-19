@@ -62,11 +62,16 @@ pub fn autostart_get(name: &str) -> Result<Option<String>> {
     get_string(HKEY_CURRENT_USER, RUN_KEY, name, REG_ROUTINE_FLAGS(0))
 }
 
-/// Write `"<exe>"` as the Run value.
-pub fn autostart_set(name: &str, exe: &str) -> Result<()> {
+/// Write `"<exe>" <args>` as the Run value (just `"<exe>"` when `args` is empty).
+pub fn autostart_set(name: &str, exe: &str, args: &str) -> Result<()> {
     let k = wide(RUN_KEY);
     let n = wide(name);
-    let data = wide(&format!("\"{exe}\""));
+    let cmd = if args.is_empty() {
+        format!("\"{exe}\"")
+    } else {
+        format!("\"{exe}\" {args}")
+    };
+    let data = wide(&cmd);
     unsafe {
         check(RegSetKeyValueW(
             HKEY_CURRENT_USER,
