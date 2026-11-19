@@ -2,8 +2,6 @@
 //! Ed25519 key advertised as `pk`. Must stay stable across runs (§4.1).
 
 use ed25519_dalek::SigningKey;
-use rand::rngs::OsRng;
-use rand::RngCore;
 
 #[derive(Clone)]
 pub struct DeviceIdentity {
@@ -27,11 +25,11 @@ impl DeviceIdentity {
     /// Generate a fresh identity (first launch).
     pub fn generate() -> Self {
         let mut mac = [0u8; 6];
-        OsRng.fill_bytes(&mut mac);
+        crate::rng::fill(&mut mac);
         // Locally administered, unicast.
         mac[0] = (mac[0] | 0x02) & 0xFE;
         let mut u = [0u8; 16];
-        OsRng.fill_bytes(&mut u);
+        crate::rng::fill(&mut u);
         u[6] = (u[6] & 0x0F) | 0x40;
         u[8] = (u[8] & 0x3F) | 0x80;
         let pi = format!(
@@ -45,7 +43,7 @@ impl DeviceIdentity {
         DeviceIdentity {
             device_id: mac,
             pi,
-            signing_key: SigningKey::generate(&mut OsRng),
+            signing_key: SigningKey::from_bytes(&crate::rng::bytes()),
         }
     }
 
