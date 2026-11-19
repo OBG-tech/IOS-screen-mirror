@@ -6,13 +6,45 @@ use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
     MONITOR_DEFAULTTOPRIMARY,
 };
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Controls::{LoadIconMetric, LIM_LARGE, LIM_SMALL};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowLongPtrW, SetWindowLongPtrW, GWLP_USERDATA, WM_APP,
+    GetWindowLongPtrW, LoadIconW, SetWindowLongPtrW, GWLP_USERDATA, HICON, IDI_APPLICATION,
+    IDI_WARNING, WM_APP,
 };
 
 pub const WM_APP_EVENT: u32 = WM_APP + 1;
 pub const WM_APP_TRAY: u32 = WM_APP + 2;
 pub const WM_APP_ACTIVATE: u32 = WM_APP + 3;
+
+/// Icons embedded by `res/app.rc`; the value is the resource ID.
+#[derive(Debug, Clone, Copy)]
+pub enum AppIcon {
+    /// `assets/icon.ico`: the product icon.
+    Normal = 1,
+    /// `assets/icon-error.ico`: product icon with a red warning badge.
+    Error = 2,
+}
+
+/// Load an embedded icon at the system small (tray, caption) or large
+/// (Alt+Tab) size for the current DPI, falling back to the stock icon that
+/// matches when the resource is missing. The caller owns the returned icon
+/// and must `DestroyIcon` it unless it lives for the whole process.
+pub fn load_icon(icon: AppIcon, small: bool) -> HICON {
+    let lims = if small { LIM_SMALL } else { LIM_LARGE };
+    let fallback = match icon {
+        AppIcon::Normal => IDI_APPLICATION,
+        AppIcon::Error => IDI_WARNING,
+    };
+    unsafe {
+        let hinst = GetModuleHandleW(None).ok().map(Into::into);
+        // MAKEINTRESOURCEW(id)
+        let id = PCWSTR(icon as usize as *const u16);
+        LoadIconMetric(hinst, id, lims)
+            .or_else(|_| LoadIconW(None, fallback))
+            .unwrap_or_default()
+    }
+}
 
 pub struct Wide(pub Vec<u16>);
 

@@ -1,5 +1,9 @@
 # ios-screen-mirror
 
+<p align="center">
+  <img src="assets/icon.png" alt="ios-screen-mirror 图标" width="128">
+</p>
+
 在 Windows 电脑上接收 iPhone / iPad 的 **AirPlay 屏幕镜像**：打开 iOS「控制中心 → 屏幕镜像」，选择这台电脑，画面和声音就会投到 Windows 上。
 
 主打 **低占用**：解码和缩放走显卡的专用视频单元，空闲时不占 CPU，尽量不影响电脑上同时运行的游戏、剪辑等程序。

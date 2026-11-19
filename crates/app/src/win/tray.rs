@@ -1,7 +1,7 @@
 //! Notification-area icon, balloon notifications and the right-click menu
 //! (§8.1, §8.3), using `Shell_NotifyIconW` directly.
 
-use super::util::{copy_wide, Wide, WM_APP_TRAY};
+use super::util::{copy_wide, load_icon, AppIcon, Wide, WM_APP_TRAY};
 use i18n::{Key, Lang};
 use ism_common::config::AudioOutput;
 use ism_common::status::AudioDeviceInfo;
@@ -20,6 +20,9 @@ pub enum TrayState {
 pub struct Tray {
     hwnd: HWND,
     added: bool,
+    /// Tray-size icons, owned by us (see `Drop`).
+    normal_icon: HICON,
+    error_icon: HICON,
 }
 
 pub mod cmd {
@@ -45,20 +48,22 @@ pub struct MenuModel<'a> {
     pub autostart: bool,
 }
 
-fn icon_for(s: TrayState) -> HICON {
-    // Placeholder system icons until the product icons are designed.
-    let id = match s {
-        TrayState::Idle => IDI_APPLICATION,
-        TrayState::Mirroring => IDI_INFORMATION,
-        TrayState::Warning => IDI_WARNING,
-        TrayState::Error => IDI_ERROR,
-    };
-    unsafe { LoadIconW(None, id).unwrap_or_default() }
-}
-
 impl Tray {
     pub fn new(hwnd: HWND) -> Tray {
-        Tray { hwnd, added: false }
+        Tray {
+            hwnd,
+            added: false,
+            normal_icon: load_icon(AppIcon::Normal, true),
+            error_icon: load_icon(AppIcon::Error, true),
+        }
+    }
+
+    fn icon_for(&self, s: TrayState) -> HICON {
+        // Idle / mirroring and warning / error are told apart by the tooltip.
+        match s {
+            TrayState::Idle | TrayState::Mirroring => self.normal_icon,
+            TrayState::Warning | TrayState::Error => self.error_icon,
+        }
     }
 
     fn base(&self) -> NOTIFYICONDATAW {
@@ -75,7 +80,7 @@ impl Tray {
         let mut d = self.base();
         d.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP;
         d.uCallbackMessage = WM_APP_TRAY;
-        d.hIcon = icon_for(state);
+        d.hIcon = self.icon_for(state);
         copy_wide(&mut d.szTip, tooltip);
         unsafe {
             let _ = Shell_NotifyIconW(NIM_DELETE, &d);
@@ -91,7 +96,7 @@ impl Tray {
         }
         let mut d = self.base();
         d.uFlags = NIF_ICON | NIF_TIP | NIF_SHOWTIP;
-        d.hIcon = icon_for(state);
+        d.hIcon = self.icon_for(state);
         copy_wide(&mut d.szTip, tooltip);
         unsafe {
             let _ = Shell_NotifyIconW(NIM_MODIFY, &d);
@@ -241,5 +246,12 @@ impl Tray {
 impl Drop for Tray {
     fn drop(&mut self) {
         self.remove();
+        for icon in [self.normal_icon, self.error_icon] {
+            if !icon.is_invalid() {
+                unsafe {
+                    let _ = DestroyIcon(icon);
+                }
+            }
+        }
     }
 }
