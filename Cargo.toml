@@ -14,7 +14,7 @@ members = [
 [workspace.package]
 version = "0.0.1"
 edition = "2021"
-rust-version = "1.89"
+rust-version = "1.95"
 license = "LicenseRef-Proprietary"
 publish = false
 
@@ -53,7 +53,7 @@ num-bigint = "0.4"
 hex = "0.4"
 uuid = { version = "1", features = ["v4"] }
 cc = { version = "1", features = ["parallel"] }
-eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts"] }
+eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts"] }
 windows = "0.62"
 windows-core = "0.62"
 
