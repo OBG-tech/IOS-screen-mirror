@@ -54,8 +54,8 @@ hex = "0.4"
 uuid = { version = "1", features = ["v4"] }
 cc = { version = "1", features = ["parallel"] }
 eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts"] }
-windows = "0.61"
-windows-core = "0.61"
+windows = "0.62"
+windows-core = "0.62"
 
 [profile.release]
 opt-level = 3
