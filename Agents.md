@@ -200,6 +200,7 @@ cargo xwin build --release --target x86_64-pc-windows-msvc     # cross build (ne
 3. New protocol logic in `airplay` comes with unit tests, ideally using captured real traffic as test vectors.
 4. Windows-only behaviour is tested on real hardware before it is called done. Say clearly in the PR when something was only type-checked.
 5. If the change alters behaviour described in the design document, update the document in the same PR.
+6. Every user-visible change has an entry under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md), in the same commit or PR (see §6.6).
 
 ---
 
@@ -240,6 +241,18 @@ cargo xwin build --release --target x86_64-pc-windows-msvc     # cross build (ne
 - In PR descriptions, list what was verified on real Windows hardware and what was only compiled.
 - Never commit `third_party/` or `target/`.
 
+### 6.6 Changelog and versioning
+
+`CHANGELOG.md` follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
+
+- **Every change a user, packager or upgrader could notice gets an entry** under `## [Unreleased]`, written in the same commit or PR as the code. That covers features, bug fixes, behaviour or UI text changes, config or data-format changes, new requirements (OS, drivers, runtimes) and security fixes. Pure refactors, test-only, CI-only and comment-only changes need no entry.
+- Group entries under these headings, in this order, and only include the ones that have entries: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`.
+- Write each entry as one line in **English** (like code and logs), past tense, from the user's point of view: say what changed and the visible symptom, not the function name. Reference the design-doc section (`§4.5`) when the change touches specified behaviour, and the PR or issue when one exists.
+- Mark breaking changes with a leading **`BREAKING:`** and say what the user has to do (for example, a config `schema_version` bump, a removed CLI flag, or a changed data location).
+- Never edit the entries of a released version. Correct mistakes with a new entry under `[Unreleased]`.
+- **Releasing:** rename `[Unreleased]` to `## [x.y.z] - YYYY-MM-DD` (ISO date), add a fresh empty `[Unreleased]` above it, update the comparison links at the bottom, bump `version` in the workspace `Cargo.toml` to match, and tag the commit `vx.y.z`. Release notes for the installer and the GitHub release are copied from that section.
+- Before 1.0.0, a minor bump (`0.x.0`) may contain breaking changes; patch bumps (`0.0.x` / `0.x.y`) must not.
+
 ---
 
 ## 7. Behaviour reference
@@ -270,7 +283,7 @@ These values come from open-source implementations (UxPlay / RPiPlay). Each must
 | 1 | `features` / `flags` TXT values and the PIN-required flag bit | `airplay/src/discovery_txt.rs` |
 | 2 | `DnsServiceRegister` TXT, dual-stack and name-conflict status (assumed `9017`) | `win-media/src/dnssd.rs`, `app/src/win/mdns.rs` |
 | 3 | Session key derivation details | `airplay/src/crypto.rs` |
-| 4 | SRP group/hash, session-key (K) variant, pairing-ID location, PIN-required 470 flow | `airplay/src/pairing/` |
+| 4 | SRP group/hash, session-key (K) variant, pairing-ID location, PIN-required 470 flow. **Partly confirmed** on a real iPhone: `/pair-pin-start`, then a new connection with `/pair-setup-pin`, SHA-1 + RFC 5054 padding, 64-byte proof field (see design doc §16 #4) | `airplay/src/pairing/`, `receiver.rs` |
 | 5 | Whether `eventPort` must be served | `airplay/src/receiver.rs` |
 | 6 | HEVC negotiation fields and parameter-set format | `airplay/src/info.rs`, `mirror_stream.rs` |
 | 7 | Whether iOS can be asked for a key frame (affects device-lost recovery and live GPU switching) | — |
