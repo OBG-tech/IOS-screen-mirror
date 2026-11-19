@@ -42,9 +42,12 @@ assert_native() {
     local pkg cfgs
     for pkg in airplay aac-eld; do
         # package_id looks like "path+file:///…/crates/airplay#0.0.1".
-        cfgs="$(jq -r --arg p "/crates/$pkg#" '
+        # The leading "/" is added inside jq: Git Bash on Windows rewrites
+        # arguments that start with "/" into Windows paths for native
+        # programs such as jq.exe, which would break the match.
+        cfgs="$(jq -r --arg p "crates/$pkg#" '
             select(.reason == "build-script-executed")
-            | select(.package_id | contains($p))
+            | select(.package_id | contains("/" + $p))
             | (.cfgs | join(" ")) + "|"' "$json" | sort -u)"
         [[ -n "$cfgs" ]] || die "no build-script result for '$pkg' in cargo output; cannot verify the native build"
         if grep -q 'ism_no_' <<<"$cfgs"; then
