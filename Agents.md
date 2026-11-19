@@ -239,6 +239,7 @@ cargo xwin build --release --target x86_64-pc-windows-msvc     # cross build (ne
 - Branch from `main`, using names like `feat/…`, `fix/…`, `docs/…`.
 - Use Conventional Commit messages (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`).
 - In PR descriptions, list what was verified on real Windows hardware and what was only compiled.
+- **Merge PRs with *Squash and merge*** so each PR lands on `main` as a single commit. Do not use merge commits or *Rebase and merge*. The squashed commit title must be a Conventional Commit message (usually the PR title) followed by the PR number, e.g. `feat: add PIN lockout (#12)`.
 - Never commit `third_party/` or `target/`.
 
 ### 6.6 Changelog and versioning
