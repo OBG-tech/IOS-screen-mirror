@@ -572,8 +572,14 @@ fn quality_label(q: QualityCap, l: Lang) -> &'static str {
 }
 
 impl eframe::App for SettingsApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    // `logic` also runs while the window is minimised or hidden (eframe 0.37),
+    // so the window still closes when the main process goes away (§8.2).
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.drain_events(ctx);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
         let l = self.lang();
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(
             l.tr(Key::SettingsTitle).into(),
@@ -581,7 +587,7 @@ impl eframe::App for SettingsApp {
 
         if let Conn::Failed(key) = &self.conn {
             let key = *key;
-            egui::CentralPanel::default().show(ctx, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
                 ui.centered_and_justified(|ui| ui.heading(l.tr(key)));
             });
             return;
@@ -594,7 +600,7 @@ impl eframe::App for SettingsApp {
             .is_some_and(|s| s.network == NetworkCategory::Public)
             && !self.config.allow_public_network;
         if public {
-            egui::TopBottomPanel::top("banner").show(ctx, |ui| {
+            egui::Panel::top("banner").show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.colored_label(ui.visuals().warn_fg_color, l.tr(Key::SetPublicBanner));
                     if ui.button(l.tr(Key::SetOpenNetwork)).clicked() {
@@ -607,10 +613,10 @@ impl eframe::App for SettingsApp {
             });
         }
 
-        egui::SidePanel::left("tabs")
+        egui::Panel::left("tabs")
             .resizable(false)
-            .exact_width(120.0)
-            .show(ctx, |ui| {
+            .exact_size(120.0)
+            .show(ui, |ui| {
                 for (t, k) in [
                     (Tab::General, Key::TabGeneral),
                     (Tab::Security, Key::TabSecurity),
@@ -623,7 +629,7 @@ impl eframe::App for SettingsApp {
                 }
             });
 
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| match self.tab {
                 Tab::General => self.ui_general(ui, l),
                 Tab::Security => self.ui_security(ui, l),
@@ -642,7 +648,7 @@ impl eframe::App for SettingsApp {
             egui::Window::new(l.tr(Key::SetAllowPublic))
                 .collapsible(false)
                 .resizable(false)
-                .show(ctx, |ui| {
+                .show(&ctx, |ui| {
                     ui.label(l.tr(Key::SetPublicConfirm));
                     ui.horizontal(|ui| {
                         if ui.button(l.tr(Key::Yes)).clicked() {
