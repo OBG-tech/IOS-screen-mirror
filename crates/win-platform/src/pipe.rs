@@ -122,7 +122,7 @@ impl PipeServer {
             )
         };
         if h == INVALID_HANDLE_VALUE || h.is_invalid() {
-            return Err(PlatformError::Win(windows::core::Error::from_win32()));
+            return Err(PlatformError::Win(windows::core::Error::from_thread()));
         }
         self.first = false;
         match unsafe { ConnectNamedPipe(h, None) } {
