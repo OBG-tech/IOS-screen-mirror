@@ -60,7 +60,7 @@ pub fn cleanup(purge: bool) -> i32 {
     {
         let _g = log_guard();
         let _com = Com::init();
-        let fw_present = firewall::status(&current_exe()).map(|s| s.present).unwrap_or(true);
+        let fw_present = firewall::status(&current_exe()).map(|s| s.ours).unwrap_or(true);
         if fw_present {
             match shell::run_elevated_wait(&current_exe(), "--firewall remove") {
                 Ok(0) => {}

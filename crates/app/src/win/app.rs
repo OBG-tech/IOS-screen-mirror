@@ -33,6 +33,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use win_media::audio_out::AudioStatus;
 use win_platform::netlist::{self, Category, NetworkWatcher};
+use win_platform::firewall::FirewallWatcher;
 use win_platform::{crash, firewall, instance, power, registry, shell, util::current_exe};
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -77,6 +78,7 @@ struct App {
     mdns: Option<Mdns>,
     ipc: Option<IpcServer>,
     _net_watch: Option<NetworkWatcher>,
+    _fw_watch: Option<FirewallWatcher>,
     tray: Tray,
     os_locale: String,
     lang: Lang,
@@ -269,6 +271,10 @@ fn effective_name(cfg: &Config) -> String {
     }
 }
 
+fn current_network(cfg: &Config) -> NetworkCategory {
+    netlist::current_category(if_index(cfg)).map(network_of).unwrap_or(NetworkCategory::Unknown)
+}
+
 fn if_index(cfg: &Config) -> u32 {
     match cfg.interface {
         NetInterface::Auto => 0,
@@ -346,7 +352,11 @@ impl App {
         let net_watch = NetworkWatcher::new(move || ev.send(UiEvent::NetworkChanged))
             .map_err(|e| tracing::warn!(error = %e, "network watcher unavailable"))
             .ok();
-        let network = netlist::current_category().map(network_of).unwrap_or(NetworkCategory::Unknown);
+        let ev = events.clone();
+        let fw_watch = FirewallWatcher::new(move || ev.send(UiEvent::FirewallChanged))
+            .map_err(|e| tracing::warn!(error = %e, "firewall watcher unavailable"))
+            .ok();
+        let network = current_network(&config);
 
         let mut app = App {
             hwnd,
@@ -360,6 +370,7 @@ impl App {
             mdns,
             ipc,
             _net_watch: net_watch,
+            _fw_watch: fw_watch,
             tray: Tray::new(hwnd),
             os_locale,
             lang,
@@ -476,8 +487,10 @@ impl App {
                 }
             }
             UiEvent::NetworkChanged => {
-                self.network = netlist::current_category().map(network_of).unwrap_or(NetworkCategory::Unknown);
+                self.network = current_network(&self.config());
                 tracing::info!(network = ?self.network, "network changed");
+                // The active firewall profile follows the network category.
+                self.check_firewall();
                 // Addresses may have changed: re-announce.
                 self.readvertise();
             }
@@ -725,7 +738,11 @@ impl App {
     }
 
     fn check_firewall(&mut self) {
+        let allow_public = self.config().allow_public_network;
         self.firewall_ok = match firewall::status(&current_exe()) {
+            // On a Public network the Public profile is what matters; when
+            // the user has not opted in, the PublicNetwork problem covers it.
+            Ok(s) if self.network == NetworkCategory::Public => !allow_public || s.public,
             Ok(s) => s.present,
             Err(e) => {
                 tracing::warn!(error = %e, "cannot query firewall rules");
@@ -826,6 +843,10 @@ impl App {
             if let Some(r) = &self.receiver {
                 r.update_config(|c| c.pin_required = new.require_pin);
             }
+        }
+        if old.interface != new.interface || old.allow_public_network != new.allow_public_network {
+            self.network = current_network(&new);
+            self.check_firewall();
         }
         if old.device_name != new.device_name || old.require_pin != new.require_pin || old.interface != new.interface {
             self.readvertise();
