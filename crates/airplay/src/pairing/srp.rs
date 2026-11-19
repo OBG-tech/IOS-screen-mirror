@@ -81,7 +81,11 @@ impl SrpServer {
     }
 
     /// Verify client `A` and proof `M1`; on success return K and `M2`.
+    ///
+    /// iOS sends `M1` in a 64-byte field (SHA-512 sized); only the first 20
+    /// bytes are the SHA-1 proof. UxPlay compares the same prefix (§16 #4).
     pub fn verify(&self, a_bytes: &[u8], m1: &[u8]) -> Option<SrpSession> {
+        let m1 = m1.get(..20)?;
         let n = n();
         let g = BigUint::from(2u32);
         let a = BigUint::from_bytes_be(a_bytes);
@@ -158,5 +162,17 @@ mod tests {
         assert_eq!(sess.key, key);
         let (a, m1, _) = client::respond(b"user", b"9999", srv.salt(), &srv.public_key());
         assert!(srv.verify(&a, &m1).is_none());
+    }
+
+    #[test]
+    fn srp_accepts_padded_proof() {
+        let srv = SrpServer::new(b"user", b"1234");
+        let (a, m1, key) = client::respond(b"user", b"1234", srv.salt(), &srv.public_key());
+        let mut padded = [0u8; 64];
+        padded[..20].copy_from_slice(&m1);
+        let sess = srv.verify(&a, &padded).expect("64-byte proof accepted");
+        assert_eq!(sess.key, key);
+        assert_eq!(sess.server_proof, srv.verify(&a, &m1).unwrap().server_proof);
+        assert!(srv.verify(&a, &m1[..19]).is_none());
     }
 }

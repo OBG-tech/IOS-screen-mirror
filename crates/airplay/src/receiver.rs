@@ -176,6 +176,7 @@ impl Receiver {
             delegate,
             current: Mutex::new(None),
             limiter: Mutex::new(PinLimiter::default()),
+            pending_pin: Mutex::new(None),
             next_id: AtomicU64::new(1),
             stopping: AtomicBool::new(false),
             ports: Mutex::new(Ports { control: port, ..Default::default() }),
@@ -254,6 +255,10 @@ struct Shared {
     delegate: Arc<dyn ReceiverDelegate>,
     current: Mutex<Option<Active>>,
     limiter: Mutex<PinLimiter>,
+    /// PIN pairing in progress. Lives here, not on the connection: iOS
+    /// closes the connection right after `/pair-pin-start` and sends
+    /// `/pair-setup` on a new one once the user has typed the PIN.
+    pending_pin: Mutex<Option<PinPairing>>,
     next_id: AtomicU64,
     stopping: AtomicBool,
     ports: Mutex<Ports>,
@@ -382,7 +387,6 @@ struct Connection {
     peer_name: String,
     pv: PairVerify,
     fp: Option<FairPlay>,
-    pin: Option<PinPairing>,
     client_pk: Option<[u8; 32]>,
     session: Option<SessionState>,
 }
@@ -412,7 +416,6 @@ impl Connection {
             peer_name: peer_ip.to_string(),
             pv: PairVerify::default(),
             fp: None,
-            pin: None,
             client_pk: None,
             session: None,
         }
@@ -454,9 +457,8 @@ impl Connection {
                 break;
             }
         }
-        if self.pin.take().is_some() {
-            self.shared.delegate.show_pin(None, &self.peer_name);
-        }
+        // A pending PIN stays up after this connection closes; it ends on
+        // success, lockout or the 60 s timeout (§4.5).
         if let Some(s) = self.session.take() {
             end_if_current(&self.shared, s.id, end_reason);
             // Not current any more (replaced): make sure its threads stop.
@@ -473,7 +475,9 @@ impl Connection {
         let r = match (req.method.as_str(), req.path()) {
             ("GET", "/info") => self.handle_info(),
             ("POST", "/pair-pin-start") => self.handle_pin_start(),
-            ("POST", "/pair-setup") => self.handle_pair_setup(req),
+            // iOS sends the PIN (SRP) exchange to `/pair-setup-pin`; the
+            // 32-byte transient pair-setup goes to `/pair-setup`.
+            ("POST", "/pair-setup") | ("POST", "/pair-setup-pin") => self.handle_pair_setup(req),
             ("POST", "/pair-verify") => self.handle_pair_verify(req),
             ("POST", "/fp-setup") => self.handle_fp_setup(req),
             ("OPTIONS", _) => Response::ok().header(
@@ -519,9 +523,16 @@ impl Connection {
         if self.shared.limiter.lock().is_locked(&self.limiter_key()) {
             return Response::new(403);
         }
-        let p = PinPairing::new(generate_pin());
-        self.shared.delegate.show_pin(Some(p.pin()), &self.peer_name);
-        self.pin = Some(p);
+        let mut pending = self.shared.pending_pin.lock();
+        // Keep a still-valid PIN so it doesn't change while the user types.
+        let reused = pending.as_ref().is_some_and(|p| !p.expired());
+        if !reused {
+            *pending = Some(PinPairing::new(generate_pin()));
+        }
+        let pin = pending.as_ref().map(|p| p.pin().to_owned()).unwrap_or_default();
+        drop(pending);
+        info!(peer = %self.peer_ip, reused, "PIN pairing started");
+        self.shared.delegate.show_pin(Some(&pin), &self.peer_name);
         Response::ok()
     }
 
@@ -545,17 +556,22 @@ impl Connection {
             };
         }
         let key = self.limiter_key();
-        let Some(pin) = self.pin.as_mut() else {
+        let mut pending = self.shared.pending_pin.lock();
+        let Some(pin) = pending.as_mut().filter(|p| !p.expired()) else {
+            *pending = None;
+            debug!(peer = %self.peer_ip, "pair-setup without a pending PIN");
             return Response::new(470);
         };
         match pin.handle(&identity, &req.body) {
             Ok((body, done)) => {
                 if let Some(dev) = done {
+                    *pending = None;
+                    drop(pending);
+                    info!(peer = %self.peer_ip, "PIN pairing succeeded");
                     self.shared.limiter.lock().record_success(&key);
                     self.shared.delegate.show_pin(None, &self.peer_name);
                     self.client_pk = Some(dev.public_key);
                     self.shared.delegate.paired(dev, &self.peer_name);
-                    self.pin = None;
                 }
                 Response::ok().body("application/x-apple-binary-plist", body)
             }
@@ -565,8 +581,9 @@ impl Connection {
                 l.record_failure(&key);
                 if l.is_locked(&key) {
                     drop(l);
+                    *pending = None;
+                    drop(pending);
                     self.shared.delegate.show_pin(None, &self.peer_name);
-                    self.pin = None;
                 }
                 Response::new(470)
             }
