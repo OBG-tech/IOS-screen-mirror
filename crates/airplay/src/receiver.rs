@@ -68,9 +68,8 @@ pub struct PeerInfo {
 
 impl PeerInfo {
     fn same_device(&self, other: &PeerInfo) -> bool {
-        match (&self.public_key, &other.public_key) {
-            (Some(a), Some(b)) => return a == b,
-            _ => {}
+        if let (Some(a), Some(b)) = (&self.public_key, &other.public_key) {
+            return a == b;
         }
         match (&self.device_id, &other.device_id) {
             (Some(a), Some(b)) => a == b,
@@ -665,7 +664,7 @@ impl Connection {
     fn handle_set_parameter(&self, req: &Request) -> Response {
         if req
             .header("Content-Type")
-            .map_or(false, |c| c.starts_with("text/parameters"))
+            .is_some_and(|c| c.starts_with("text/parameters"))
         {
             let text = String::from_utf8_lossy(&req.body);
             for line in text.lines() {

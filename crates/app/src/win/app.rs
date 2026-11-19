@@ -682,12 +682,12 @@ impl App {
         if self.audio_fallback {
             p.push(Problem::AudioFallback);
         }
-        if self.store.lock().from_newer() {
+        if self.store.lock().is_from_newer() {
             p.push(Problem::NewerConfig);
         }
         if self.receiver.is_none() {
             p.push(Problem::NoPorts);
-        } else if self.mdns.as_ref().map_or(true, |m| m.failed()) {
+        } else if self.mdns.as_ref().is_none_or(|m| m.failed()) {
             p.push(Problem::MdnsFailed);
         }
         if !self.firewall_ok {

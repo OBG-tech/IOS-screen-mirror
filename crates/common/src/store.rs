@@ -121,8 +121,10 @@ mod tests {
             load_versioned::<Config>(&p, CONFIG_SCHEMA_VERSION).unwrap(),
             Loaded::Missing(_)
         ));
-        let mut c = Config::default();
-        c.device_name = "PC".into();
+        let c = Config {
+            device_name: "PC".into(),
+            ..Config::default()
+        };
         save_atomic(&p, &c).unwrap();
         let l = load_versioned::<Config>(&p, CONFIG_SCHEMA_VERSION).unwrap();
         assert_eq!(l.into_inner().device_name, "PC");

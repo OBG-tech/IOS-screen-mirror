@@ -68,21 +68,11 @@ struct Sample {
 }
 
 /// Clock offset estimator.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct ClockSync {
     window: [Option<Sample>; 8],
     pos: usize,
     offset: Option<i64>,
-}
-
-impl Default for ClockSync {
-    fn default() -> Self {
-        ClockSync {
-            window: [None; 8],
-            pos: 0,
-            offset: None,
-        }
-    }
 }
 
 impl ClockSync {

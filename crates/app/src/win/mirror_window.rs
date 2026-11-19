@@ -354,12 +354,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         }
         WM_KEYDOWN => {
             let vk = wp.0 as u16;
-            if vk == VK_F11.0 {
+            // F11 toggles; Esc only leaves fullscreen (§5.4).
+            let leave_fullscreen =
+                vk == VK_ESCAPE.0 && state::<MirrorState>(hwnd).is_some_and(|s| s.fullscreen);
+            if vk == VK_F11.0 || leave_fullscreen {
                 toggle_fullscreen(hwnd);
-            } else if vk == VK_ESCAPE.0 {
-                if state::<MirrorState>(hwnd).map_or(false, |s| s.fullscreen) {
-                    toggle_fullscreen(hwnd);
-                }
             }
             LRESULT(0)
         }

@@ -155,7 +155,7 @@ impl GainRamp {
         if self.step == 0.0 && self.current == 1.0 {
             return;
         }
-        for frame in buf.chunks_exact_mut(CHANNELS) {
+        for frame in buf.as_chunks_mut::<CHANNELS>().0 {
             if self.step != 0.0 {
                 self.current += self.step;
                 if (self.step > 0.0 && self.current >= self.target)

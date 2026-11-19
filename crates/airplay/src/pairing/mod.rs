@@ -46,24 +46,13 @@ fn derive16(salt: &str, secret: &[u8]) -> [u8; 16] {
 }
 
 /// `/pair-verify` state for one control connection.
+#[derive(Default)]
 pub struct PairVerify {
     ecdh_secret: Option<[u8; 32]>,
     ours: [u8; 32],
     theirs: [u8; 32],
     their_ed: Option<VerifyingKey>,
     verified: bool,
-}
-
-impl Default for PairVerify {
-    fn default() -> Self {
-        PairVerify {
-            ecdh_secret: None,
-            ours: [0; 32],
-            theirs: [0; 32],
-            their_ed: None,
-            verified: false,
-        }
-    }
 }
 
 impl PairVerify {

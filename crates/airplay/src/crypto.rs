@@ -71,8 +71,8 @@ impl AudioCipher {
             return;
         }
         let mut dec = Aes128CbcDec::new(&self.key.into(), &self.iv.into());
-        for block in buf[..n].chunks_exact_mut(16) {
-            dec.decrypt_block_mut(block.into());
+        for block in buf[..n].as_chunks_mut::<16>().0 {
+            dec.decrypt_block_mut(block.as_mut_slice().into());
         }
     }
 }
@@ -102,8 +102,8 @@ mod tests {
         let plain: Vec<u8> = (0..37u8).collect();
         let mut enc = plain.clone();
         let mut e = cbc::Encryptor::<aes::Aes128>::new(&key.into(), &iv.into());
-        for b in enc[..32].chunks_exact_mut(16) {
-            e.encrypt_block_mut(b.into());
+        for b in enc[..32].as_chunks_mut::<16>().0 {
+            e.encrypt_block_mut(b.as_mut_slice().into());
         }
         AudioCipher::new(key, iv).decrypt(&mut enc);
         assert_eq!(enc, plain);

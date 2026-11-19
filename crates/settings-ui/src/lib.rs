@@ -547,7 +547,7 @@ impl eframe::App for SettingsApp {
         let public = self
             .status
             .as_ref()
-            .map_or(false, |s| s.network == NetworkCategory::Public)
+            .is_some_and(|s| s.network == NetworkCategory::Public)
             && !self.config.allow_public_network;
         if public {
             egui::TopBottomPanel::top("banner").show(ctx, |ui| {

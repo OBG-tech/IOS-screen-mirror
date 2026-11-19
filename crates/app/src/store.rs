@@ -55,7 +55,7 @@ impl Store {
         s
     }
 
-    pub fn from_newer(&self) -> bool {
+    pub fn is_from_newer(&self) -> bool {
         self.config_readonly || self.trusted_readonly
     }
 

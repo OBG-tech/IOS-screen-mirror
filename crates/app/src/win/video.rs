@@ -166,7 +166,7 @@ fn decode_loop(
                 } else {
                     VideoCodec::H264
                 };
-                let recreate = decoder.as_ref().map_or(true, |d| d.codec() != codec);
+                let recreate = decoder.as_ref().is_none_or(|d| d.codec() != codec);
                 params_annexb = c.params.to_annexb();
                 if recreate {
                     decoder =

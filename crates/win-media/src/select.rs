@@ -111,7 +111,7 @@ pub fn select(cands: &[Candidate], pref: &DecodeGpu, wanted: &Wanted) -> Selecti
     // adapters reaching it, prefer the one driving the window's monitor.
     let neg: Vec<Option<Negotiated>> = cands.iter().map(|c| negotiate(&c.info, wanted)).collect();
     let best = neg.iter().flatten().map(strength).max().unwrap_or(0);
-    let meets = |i: usize| neg[i].map_or(false, |n| strength(&n) == best);
+    let meets = |i: usize| neg[i].is_some_and(|n| strength(&n) == best);
     let idx = (0..cands.len())
         .find(|&i| meets(i) && cands[i].drives_window_monitor)
         .or_else(|| (0..cands.len()).find(|&i| meets(i)))

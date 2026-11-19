@@ -93,16 +93,16 @@ struct Caps {
 fn probe(adapter: &IDXGIAdapter1) -> Result<Caps> {
     let dev = create_device(Some(adapter))?;
     let vd: ID3D11VideoDevice = dev.cast()?;
-    let mut caps = Caps::default();
-    caps.h264 = max_size(&vd, &D3D11_DECODER_PROFILE_H264_VLD_NOFGT, DXGI_FORMAT_NV12);
-    caps.hevc = max_size(&vd, &D3D11_DECODER_PROFILE_HEVC_VLD_MAIN, DXGI_FORMAT_NV12);
-    caps.hevc_main10 = max_size(
-        &vd,
-        &D3D11_DECODER_PROFILE_HEVC_VLD_MAIN10,
-        DXGI_FORMAT_P010,
-    )
-    .is_some();
-    Ok(caps)
+    Ok(Caps {
+        h264: max_size(&vd, &D3D11_DECODER_PROFILE_H264_VLD_NOFGT, DXGI_FORMAT_NV12),
+        hevc: max_size(&vd, &D3D11_DECODER_PROFILE_HEVC_VLD_MAIN, DXGI_FORMAT_NV12),
+        hevc_main10: max_size(
+            &vd,
+            &D3D11_DECODER_PROFILE_HEVC_VLD_MAIN10,
+            DXGI_FORMAT_P010,
+        )
+        .is_some(),
+    })
     // `dev` dropped here: the temporary device is released immediately.
 }
 

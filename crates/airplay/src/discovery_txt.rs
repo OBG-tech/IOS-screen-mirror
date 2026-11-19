@@ -117,7 +117,7 @@ mod tests {
                 pin_required: false,
             },
         ) {
-            assert!(k.len() + v.len() + 1 <= 255);
+            assert!(k.len() + v.len() < 255);
         }
     }
 }

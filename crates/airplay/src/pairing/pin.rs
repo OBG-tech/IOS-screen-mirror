@@ -188,7 +188,7 @@ pub const LOCKOUT: Duration = Duration::from_secs(60);
 impl PinLimiter {
     pub fn is_locked(&mut self, key: &str) -> bool {
         self.entries
-            .retain(|(_, _, until)| until.map_or(true, |t| t > Instant::now()));
+            .retain(|(_, _, until)| until.is_none_or(|t| t > Instant::now()));
         self.entries
             .iter()
             .any(|(k, _, until)| k == key && until.is_some())

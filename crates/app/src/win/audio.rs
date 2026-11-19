@@ -9,6 +9,9 @@ use ism_common::config::{AudioOutput, LatencyMode};
 use win_media::audio_out::{self, AudioOutputHandle};
 use win_media::pcm::{self, PcmProducer};
 
+// The frame is kept inline on purpose: boxing it (clippy's suggestion) would
+// cost one heap allocation per audio frame (Agents.md §3.1 rule 5).
+#[allow(clippy::large_enum_variant)]
 enum Msg {
     Frame { data: [u8; 1024], len: usize },
     Lost,

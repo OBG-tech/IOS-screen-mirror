@@ -271,13 +271,15 @@ mod tests {
 
     #[test]
     fn config_roundtrip() {
-        let mut c = Config::default();
-        c.decode_gpu = DecodeGpu::Specific(GpuId {
-            vendor_id: 0x8086,
-            device_id: 0x3e92,
-            sub_sys_id: 1,
-        });
-        c.audio_output = AudioOutput::Device("{0.0.0.00000000}.{abc}".into());
+        let c = Config {
+            decode_gpu: DecodeGpu::Specific(GpuId {
+                vendor_id: 0x8086,
+                device_id: 0x3e92,
+                sub_sys_id: 1,
+            }),
+            audio_output: AudioOutput::Device("{0.0.0.00000000}.{abc}".into()),
+            ..Config::default()
+        };
         let s = toml::to_string(&c).unwrap();
         let back: Config = toml::from_str(&s).unwrap();
         assert_eq!(c, back);
