@@ -187,7 +187,7 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 | S5 | IPC `get_config` | 返回 `config` |
 | S6 | IPC `list_gpus` | 正常返回（预期只有 Basic Render Driver / WARP），不报错 |
 | S7 | IPC `list_audio_devices` | 正常返回（预期空列表）——覆盖「没有任何音频设备」的路径（§6.3） |
-| S8 | IPC `get_status` | 状态为空闲；返回的端口在 7000–7199 范围内 |
+| S8 | IPC `get_status` | 状态为空闲；控制端口在 7000–7199 范围内。空闲时只绑定控制端口，事件 / 时钟 / 视频 / 音频端口在 SETUP 时才绑定，此前为 0（为 0 或在范围内均可） |
 | S9 | `/info` 握手前半段：分别经 `127.0.0.1` 与 `::1` 连接控制端口，发送 `GET /info RTSP/1.0`，解析 binary plist | 200 响应；`deviceid`、`features`、`name`、`pi`、`pk` 等字段存在且与 `identity.toml` 一致（双栈监听，§4.2） |
 | S10 | 端口占用：第一轮退出后，脚本以双栈方式占住 7000，再次启动 exe | 控制端口不再是 7000，S9 在新端口上通过（§4.2 端口后移）；`identity.toml` 中的 `pi` 与第一轮相同 |
 | S11 | 第二次启动 exe | 第二个进程在 10 s 内退出，第一个进程仍在运行（单实例，§10） |

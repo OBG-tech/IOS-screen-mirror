@@ -14,7 +14,7 @@
     S5   get_config                  -> config
     S6   list_gpus                   -> gpus (WARP / Basic Render only on runners)
     S7   list_audio_devices          -> audio_devices (empty on runners: "no device" path, §6.3)
-    S8   get_status                  -> ports in 7000-7199
+    S8   get_status                  -> control port in 7000-7199 (session ports are 0 while idle)
     S9   GET /info over 127.0.0.1 and ::1 -> 200 + binary plist with the identity's pi
     S12  idle sample (warning only, ci-design §11 Q2): CPU time, working set
     S11  second launch               -> exits within 10 s, first instance keeps running
@@ -183,10 +183,13 @@ function Get-Status($Pipe, [string]$Phase) {
     $r = Invoke-Ipc $Pipe @{ type = 'get_status' }
     Expect-Reply $r 'status' 'S8' 'get_status'
     $p = $r.status.ports
-    $all = @($p.control, $p.video, $p.event, $p.timing, $p.audio_data, $p.audio_control)
-    if (@($all | Where-Object { $_ -lt 7000 -or $_ -gt 7199 }).Count) { FailStep 'S8' 'get_status' "ports outside 7000-7199: $($p | ConvertTo-Json -Compress)" }
+    # Idle receiver: only the RTSP control port is bound. Event, timing, video
+    # and audio ports are bound during SETUP and report 0 until then.
+    if ($p.control -lt 7000 -or $p.control -gt 7199) { FailStep 'S8' 'get_status' "control port $($p.control) outside 7000-7199" }
+    $session = @($p.video, $p.event, $p.timing, $p.audio_data, $p.audio_control)
+    if (@($session | Where-Object { $_ -ne 0 -and ($_ -lt 7000 -or $_ -gt 7199) }).Count) { FailStep 'S8' 'get_status' "session ports outside 7000-7199: $($p | ConvertTo-Json -Compress)" }
     if ($null -ne $r.status.session) { FailStep 'S8' 'get_status' 'a session is active on an idle receiver' }
-    Pass 'S8' "get_status [$Phase]" ("control {0}, video {1}, problems: {2}" -f $p.control, $p.video, (($r.status.problems | ForEach-Object { $_ }) -join ', '))
+    Pass 'S8' "get_status [$Phase]" ("control {0}, problems: {1}" -f $p.control, (($r.status.problems | ForEach-Object { $_ }) -join ', '))
     return $r.status
 }
 function Stop-Main($Pipe, [string]$Phase) {

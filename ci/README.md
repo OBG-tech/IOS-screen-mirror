@@ -27,7 +27,7 @@ CI 脚本（CI-1 阶段，设计见 [`docs/ci-design.md`](../docs/ci-design.md)�
 | --- | --- |
 | S2 | 未知参数 → 退出码 2 |
 | S3 | 托盘模式启动，15 s 内出现命名管道 |
-| S4–S8 | IPC：`hello`、`get_config`、`list_gpus`、`list_audio_devices`（runner 无声卡，覆盖「没有音频设备」路径）、`get_status`（端口在 7000–7199） |
+| S4–S8 | IPC：`hello`、`get_config`、`list_gpus`、`list_audio_devices`（runner 无声卡，覆盖「没有音频设备」路径）、`get_status`（控制端口在 7000–7199；其余端口空闲时为 0） |
 | S9 | 经 `127.0.0.1` 与 `::1` 发送 `GET /info`，校验 200、binary plist、关键字段、`pi` 与 `identity.toml` 一致 |
 | S12 | 空闲 10 s 的 CPU 时间与工作集，超出预算只警告 |
 | S11 | 第二次启动 10 s 内退出，第一个实例仍在运行 |
