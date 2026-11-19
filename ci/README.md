@@ -69,12 +69,14 @@ Windows（PowerShell 7）：
 1. 创建标签：`gh label create run-ci --description "Run CI on this PR" --color 0E8A16`
 2. `main` 分支保护：必需检查 `ci-ok`；**不**勾选「Require branches to be up to date before merging」。
 
-## 已知问题（产品代码，`feat/v0.0.1-receiver` 分支）
+## 接入状态
 
-CI 接入后以下检查会失败，需要在接收端分支上修复：
+接收端代码合入 `main` 后，CI 接入时发现的问题已在 PR #3 中修复（2026-11-19）：
 
-| 检查 | 现状 |
+| 检查 | 处理 |
 | --- | --- |
-| `cargo fmt --check` | 56 个文件未按 rustfmt 格式化（342 处差异） |
-| clippy `-D warnings` | 主机与 MSVC 目标各至少 14 处（`map_or` 可简化、`chunks_exact_mut`、`field_reassign_with_default`、可 derive 的 `impl` 等） |
-| MSRV | 声明为 1.80，但当前 `Cargo.lock`（`idna_adapter`、`icu_*` 2.4）实际需要 **1.88**；1.88 下 `cargo check` 通过 |
+| `cargo fmt --check` | 全部代码按 rustfmt 格式化（单独的 `style:` 提交，无代码改动） |
+| clippy `-D warnings` | 主机与 MSVC 目标的 21 处问题已修复，无行为改动；`app/src/win/audio.rs` 中 `Msg::Frame` 的 `large_enum_variant` 显式 `allow`：装箱会导致每个音频帧一次堆分配（AGENTS.md §3.1 第 5 条） |
+| MSRV | `rust-version` 从 1.80 改为 1.88 |
+
+在 macOS 上已通过：`lint.sh`、`test.sh`（原生组件已编译，54 个测试）、`msrv.sh`、MSVC 目标 `cargo check` 零警告；`cargo xwin` 交叉构建的 release exe 通过与 `pe-check.ps1` 相同规则的 PE 检查（Python 复刻）。PowerShell 脚本与 workflow 仍待在 GitHub runner 上首次运行。

@@ -12,6 +12,10 @@ Contributor rules for this file are in [AGENTS.md §6.6](AGENTS.md#66-changelog-
 
 - AirPlay screen-mirroring receiver for Windows 10 1809+ / Windows 11 x64 (v0.0.1 scope, see `docs/v0.0.1-design.md`): mDNS discovery, pair-setup / pair-verify / FairPlay handshake, H.264 and H.265 hardware decoding, AAC-ELD audio over WASAPI with hot device switching, on-screen PIN pairing, tray icon, egui settings window and zh-CN / en-US UI.
 
+### Changed
+
+- Building from source now requires Rust 1.88 or newer (`rust-version` in `Cargo.toml`); the locked dependencies already needed it, so 1.80 could not build the project.
+
 ### Fixed
 
 - The firewall warning stayed on after the user clicked "Allow" in the Windows Firewall prompt. The rules Windows creates from that prompt (`TCP/UDP Query User{…}`) are now counted, and the status updates as soon as firewall rules or profiles change, without restarting (§4.2).

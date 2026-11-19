@@ -14,6 +14,7 @@
 | --- | --- |
 | 2026-11-18 | 初稿：PR 冒烟测试、安装包构建与安装测试、发布流程 |
 | 2026-11-18 | PR 上的 CI 改为手动触发（标签 `run-ci` / `workflow_dispatch`）；按实测重写分钟数估算 |
+| 2026-11-19 | 记录 CI 接入时对接收端代码的修复（fmt、clippy、MSRV 1.88） |
 | 2026-11-19 | 按 CI-1 实现同步：检查逻辑改为 `ci/` 下的 bash / PowerShell 脚本（不再使用 `xtask` crate）；C1、C3 改为不修改产品代码的实现方式，C2 延后；记录实测 MSRV 为 1.88 与接收端代码的待修复项 |
 
 ---
@@ -137,7 +138,7 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 
 - **只改文档**（`docs/**`、任意 `*.md`、`LICENSE*`）时，编译类 job（含 `lint`）全部跳过，`ci-ok` 仍会报告结果，因此分支保护只需要把 `ci-ok` 设为必需检查。只改文档的 PR 同样需要手动触发一次（耗时 ~3 分钟）。
 - **不跑 macOS job**：macOS runner 按 10 倍分钟数计费，而交叉编译（`cargo xwin`）是开发者本地的工作方式，Windows job 已覆盖 MSVC 目标。
-- **MSRV**：`ci/msrv.sh` 以 `Cargo.toml` 中的 `rust-version` 跑一次 `cargo check --workspace`（只 check、不 test，跳过原生 C 编译），保证声明真实。**实测**（2026-11-19）：当前 `Cargo.lock` 中的 `idna_adapter`、`icu_*` 2.4 需要 Rust **1.88**，1.80 无法构建；接收端分支需把 `rust-version` 改为 `1.88`，否则该步骤失败（本文 §11 Q3）。
+- **MSRV**：`ci/msrv.sh` 以 `Cargo.toml` 中的 `rust-version` 跑一次 `cargo check --workspace`（只 check、不 test，跳过原生 C 编译），保证声明真实。**实测**（2026-11-19）：`Cargo.lock` 中的 `idna_adapter`、`icu_*` 2.4 需要 Rust **1.88**，1.80 无法构建，`rust-version` 已改为 `1.88`（本文 §11 Q3）。
 
 ### 4.3 `windows` job 步骤
 
@@ -362,14 +363,13 @@ verify ──► build (windows-2022) ──► package + install-test (_package
 | **CI-2** | `installer/`（C7）、C4、`ci/package.ps1` / `ci/install-test.ps1`、`_package.yml`、`release.yml` | M9 |
 | **CI-3**（以后） | 自托管 Windows 硬件 runner（真实 GPU + 声卡），夜间运行：MF 硬解冒烟（喂入录制好的 H.264 / H.265 码流与 AAC-ELD 音频，不需要 iPhone）、PresentMon 性能回归、2 小时长稳；再往后接入固定的测试 iPhone 做真机发现与投屏 | M8 之后 |
 
-**接入前需在接收端分支修复的问题**（2026-11-19 对 `feat/v0.0.1-receiver` 运行 `ci/` 脚本的结果）：
+**接入时修复的问题**（2026-11-19，接收端代码合入 `main` 后，在 CI-1 的 PR 中修复）：
 
-| 检查 | 现状 |
-| --- | --- |
-| `cargo fmt --check` | 56 个文件未按 rustfmt 格式化（342 处差异） |
-| clippy `-D warnings` | 主机与 MSVC 目标各至少 14 处 |
-| MSRV | 声明 1.80，实际需要 1.88 |
-| 单元测试 | 通过（macOS 主机，原生组件已编译） |
+| 检查 | 原状 | 处理 |
+| --- | --- | --- |
+| `cargo fmt --check` | 56 个文件未格式化 | 全部格式化（单独提交，无代码改动） |
+| clippy `-D warnings` | 主机与 MSVC 共 21 处 | 修复，无行为改动；音频 `Msg::Frame` 的 `large_enum_variant` 因「媒体路径不做每帧堆分配」显式 `allow` |
+| MSRV | 声明 1.80，实际需要 1.88 | `rust-version` 改为 1.88 |
 
 CI-3 中「喂入录制码流」需要先把真机抓包得到的码流存档（与 Agents.md §5.3 第 3 条要求的测试向量同源），因此 M1–M3 实机调试时就应把抓包数据按约定保存下来。
 
@@ -381,7 +381,7 @@ CI-3 中「喂入录制码流」需要先把真机抓包得到的码流存档（
 | --- | --- | --- |
 | Q1 | GitHub 组织的计费方案与可接受的 Actions 分钟预算 | **待定**：先实测单次 PR 的分钟数（本文 §9.3），再决定 runner 方案 |
 | Q2 | 空闲 CPU / 内存（S12）超标时是警告还是失败 | **已确认**：初期只警告；M8 完成正式测量后改为失败 |
-| Q3 | 是否用 `rust-toolchain.toml` 钉住 Rust 版本；是否继续维护 MSRV | **已确认**：钉住具体 stable 版本（当前 1.98.1，每季度人工升级一次）；保留 MSRV 检查。实测当前依赖需要 1.88，接收端分支需把 `rust-version` 从 1.80 改为 1.88 |
+| Q3 | 是否用 `rust-toolchain.toml` 钉住 Rust 版本；是否继续维护 MSRV | **已确认**：钉住具体 stable 版本（当前 1.98.1，每季度人工升级一次）；保留 MSRV 检查。实测当前依赖需要 1.88，`rust-version` 已从 1.80 改为 1.88 |
 | Q4 | 安装包 `Publisher`（§15.6） | **已确认**：`OBG-tech` |
 | Q5 | Release 是否需要人工点「Publish」 | 默认需要：CI 只创建草稿 |
 | Q6 | PR 冒烟是否用不开 LTO 的 profile 省分钟数 | **已确认**：不用，PR 与发布使用同一 release profile（完整 thin LTO） |
