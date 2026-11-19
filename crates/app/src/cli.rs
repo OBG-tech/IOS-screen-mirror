@@ -2,8 +2,11 @@
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mode {
-    /// Normal tray application.
-    Run,
+    /// Normal tray application. `show_settings` is false for `--tray`
+    /// (Windows autostart), which starts silently in the tray (§8.2).
+    Run {
+        show_settings: bool,
+    },
     /// `--settings`: settings window child process.
     Settings,
     /// `--firewall add [--public]` / `--firewall remove` (elevated).
@@ -16,6 +19,9 @@ pub enum Mode {
         purge: bool,
     },
 }
+
+/// Start in the tray without opening the settings window (used by autostart).
+pub const TRAY_FLAG: &str = "--tray";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CliError(pub String);
@@ -30,7 +36,12 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Mode, CliError> 
     let args: Vec<String> = args.into_iter().collect();
     let has = |f: &str| args.iter().any(|a| a == f);
     match args.first().map(String::as_str) {
-        None => Ok(Mode::Run),
+        None => Ok(Mode::Run {
+            show_settings: true,
+        }),
+        Some(TRAY_FLAG) => Ok(Mode::Run {
+            show_settings: false,
+        }),
         Some("--settings") => Ok(Mode::Settings),
         Some("--firewall") => match args.get(1).map(String::as_str) {
             Some("add") => Ok(Mode::FirewallAdd {
@@ -58,7 +69,18 @@ mod tests {
 
     #[test]
     fn modes() {
-        assert_eq!(p(&[]), Ok(Mode::Run));
+        assert_eq!(
+            p(&[]),
+            Ok(Mode::Run {
+                show_settings: true
+            })
+        );
+        assert_eq!(
+            p(&["--tray"]),
+            Ok(Mode::Run {
+                show_settings: false
+            })
+        );
         assert_eq!(p(&["--settings"]), Ok(Mode::Settings));
         assert_eq!(
             p(&["--firewall", "add"]),
