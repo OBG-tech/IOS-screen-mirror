@@ -5,8 +5,6 @@
 //! variant must be adjustable during verification item §16 #4.
 
 use num_bigint::BigUint;
-use rand::rngs::OsRng;
-use rand::RngCore;
 use sha1::{Digest, Sha1};
 
 const N_HEX: &str = "AC6BDB41324A9A9BF166DE5E1389582FAF72B6651987EE07FC3192943DB56050A37329CBB4\
@@ -54,9 +52,9 @@ pub struct SrpSession {
 impl SrpServer {
     pub fn new(username: &[u8], password: &[u8]) -> Self {
         let mut salt = [0u8; 16];
-        OsRng.fill_bytes(&mut salt);
+        crate::rng::fill(&mut salt);
         let mut b = [0u8; 32];
-        OsRng.fill_bytes(&mut b);
+        crate::rng::fill(&mut b);
         Self::with_values(username, password, salt, &b)
     }
 
@@ -142,7 +140,7 @@ pub(crate) mod client {
         let n = n();
         let g = BigUint::from(2u32);
         let mut a = [0u8; 32];
-        OsRng.fill_bytes(&mut a);
+        crate::rng::fill(&mut a);
         let a = BigUint::from_bytes_be(&a);
         let big_a = g.modpow(&a, &n);
         let big_b = BigUint::from_bytes_be(big_b);
