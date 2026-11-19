@@ -7,10 +7,14 @@ pub enum Mode {
     /// `--settings`: settings window child process.
     Settings,
     /// `--firewall add [--public]` / `--firewall remove` (elevated).
-    FirewallAdd { public: bool },
+    FirewallAdd {
+        public: bool,
+    },
     FirewallRemove,
     /// `--cleanup [--purge]` (portable "remove system changes").
-    Cleanup { purge: bool },
+    Cleanup {
+        purge: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,11 +33,17 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Mode, CliError> 
         None => Ok(Mode::Run),
         Some("--settings") => Ok(Mode::Settings),
         Some("--firewall") => match args.get(1).map(String::as_str) {
-            Some("add") => Ok(Mode::FirewallAdd { public: has("--public") }),
+            Some("add") => Ok(Mode::FirewallAdd {
+                public: has("--public"),
+            }),
             Some("remove") => Ok(Mode::FirewallRemove),
-            _ => Err(CliError("usage: --firewall add [--public] | --firewall remove".into())),
+            _ => Err(CliError(
+                "usage: --firewall add [--public] | --firewall remove".into(),
+            )),
         },
-        Some("--cleanup") => Ok(Mode::Cleanup { purge: has("--purge") }),
+        Some("--cleanup") => Ok(Mode::Cleanup {
+            purge: has("--purge"),
+        }),
         Some(other) => Err(CliError(format!("unknown argument: {other}"))),
     }
 }
@@ -50,10 +60,19 @@ mod tests {
     fn modes() {
         assert_eq!(p(&[]), Ok(Mode::Run));
         assert_eq!(p(&["--settings"]), Ok(Mode::Settings));
-        assert_eq!(p(&["--firewall", "add"]), Ok(Mode::FirewallAdd { public: false }));
-        assert_eq!(p(&["--firewall", "add", "--public"]), Ok(Mode::FirewallAdd { public: true }));
+        assert_eq!(
+            p(&["--firewall", "add"]),
+            Ok(Mode::FirewallAdd { public: false })
+        );
+        assert_eq!(
+            p(&["--firewall", "add", "--public"]),
+            Ok(Mode::FirewallAdd { public: true })
+        );
         assert_eq!(p(&["--firewall", "remove"]), Ok(Mode::FirewallRemove));
-        assert_eq!(p(&["--cleanup", "--purge"]), Ok(Mode::Cleanup { purge: true }));
+        assert_eq!(
+            p(&["--cleanup", "--purge"]),
+            Ok(Mode::Cleanup { purge: true })
+        );
         assert!(p(&["--firewall"]).is_err());
         assert!(p(&["--bogus"]).is_err());
     }

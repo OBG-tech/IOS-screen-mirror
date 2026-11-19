@@ -20,8 +20,14 @@ const PIN_TIMEOUT_MS: u32 = 60_000;
 const CONFIRM_TIMEOUT_MS: u32 = 15_000;
 
 enum Kind {
-    Pin { title: String, pin: String },
-    Confirm { text: String, reply: Option<Sender<bool>> },
+    Pin {
+        title: String,
+        pin: String,
+    },
+    Confirm {
+        text: String,
+        reply: Option<Sender<bool>>,
+    },
 }
 
 struct DialogState {
@@ -50,8 +56,18 @@ fn register() {
 fn make_font(height: i32, weight: i32) -> HFONT {
     unsafe {
         CreateFontW(
-            height, 0, 0, 0, weight, 0, 0, 0,
-            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+            height,
+            0,
+            0,
+            0,
+            weight,
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS,
+            CLIP_DEFAULT_PRECIS,
+            CLEARTYPE_QUALITY,
             (FF_DONTCARE.0 | DEFAULT_PITCH.0) as u32,
             w!("Segoe UI"),
         )
@@ -85,8 +101,19 @@ fn create(title: &str, kind: Kind, w: i32, h: i32) -> HWND {
             return hwnd;
         }
         let is_confirm = matches!(kind, Kind::Confirm { .. });
-        set_state(hwnd, Box::new(DialogState { kind, font_big: make_font(-56, 700), font: make_font(-18, 400) }));
-        let timeout = if is_confirm { CONFIRM_TIMEOUT_MS } else { PIN_TIMEOUT_MS };
+        set_state(
+            hwnd,
+            Box::new(DialogState {
+                kind,
+                font_big: make_font(-56, 700),
+                font: make_font(-18, 400),
+            }),
+        );
+        let timeout = if is_confirm {
+            CONFIRM_TIMEOUT_MS
+        } else {
+            PIN_TIMEOUT_MS
+        };
         SetTimer(Some(hwnd), TIMER_ID, timeout, None);
         let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
         let _ = SetForegroundWindow(hwnd);
@@ -97,7 +124,10 @@ fn create(title: &str, kind: Kind, w: i32, h: i32) -> HWND {
 pub fn show_pin(lang: Lang, pin: &str, peer: &str) -> HWND {
     create(
         lang.tr(Key::PinTitle),
-        Kind::Pin { title: lang.fmt(Key::PinBody, &[peer]), pin: pin.to_owned() },
+        Kind::Pin {
+            title: lang.fmt(Key::PinBody, &[peer]),
+            pin: pin.to_owned(),
+        },
         420,
         240,
     )
@@ -106,7 +136,10 @@ pub fn show_pin(lang: Lang, pin: &str, peer: &str) -> HWND {
 pub fn show_confirm(lang: Lang, peer: &str, reply: Sender<bool>) -> HWND {
     let hwnd = create(
         lang.tr(Key::SwitchTitle),
-        Kind::Confirm { text: lang.fmt(Key::SwitchPrompt, &[peer]), reply: Some(reply) },
+        Kind::Confirm {
+            text: lang.fmt(Key::SwitchPrompt, &[peer]),
+            reply: Some(reply),
+        },
         440,
         200,
     );
@@ -118,7 +151,14 @@ pub fn show_confirm(lang: Lang, peer: &str, reply: Sender<bool>) -> HWND {
         let st = state::<DialogState>(hwnd).unwrap();
         let make_button = |label: &str, id: usize, x: i32, default: bool| {
             let l = Wide::new(label);
-            let style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(if default { BS_DEFPUSHBUTTON as u32 } else { BS_PUSHBUTTON as u32 });
+            let style = WS_CHILD
+                | WS_VISIBLE
+                | WS_TABSTOP
+                | WINDOW_STYLE(if default {
+                    BS_DEFPUSHBUTTON as u32
+                } else {
+                    BS_PUSHBUTTON as u32
+                });
             let b = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 w!("BUTTON"),
@@ -134,7 +174,12 @@ pub fn show_confirm(lang: Lang, peer: &str, reply: Sender<bool>) -> HWND {
                 None,
             )
             .unwrap_or_default();
-            SendMessageW(b, WM_SETFONT, Some(WPARAM(st.font.0 as usize)), Some(LPARAM(1)));
+            SendMessageW(
+                b,
+                WM_SETFONT,
+                Some(WPARAM(st.font.0 as usize)),
+                Some(LPARAM(1)),
+            );
             b
         };
         let _accept = make_button(lang.tr(Key::SwitchAccept), ID_ACCEPT, 70, false);
@@ -177,19 +222,42 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 match &st.kind {
                     Kind::Pin { title, pin } => {
                         let old = SelectObject(hdc, st.font.into());
-                        let mut top = RECT { top: 24, bottom: 70, ..rc };
+                        let mut top = RECT {
+                            top: 24,
+                            bottom: 70,
+                            ..rc
+                        };
                         let mut t: Vec<u16> = title.encode_utf16().collect();
-                        DrawTextW(hdc, &mut t, &mut top, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+                        DrawTextW(
+                            hdc,
+                            &mut t,
+                            &mut top,
+                            DT_CENTER | DT_SINGLELINE | DT_VCENTER,
+                        );
                         SelectObject(hdc, st.font_big.into());
-                        let mut mid = RECT { top: 70, bottom: rc.bottom - 20, ..rc };
+                        let mut mid = RECT {
+                            top: 70,
+                            bottom: rc.bottom - 20,
+                            ..rc
+                        };
                         let spaced: String = pin.chars().flat_map(|c| [c, ' ']).collect();
                         let mut p: Vec<u16> = spaced.trim_end().encode_utf16().collect();
-                        DrawTextW(hdc, &mut p, &mut mid, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+                        DrawTextW(
+                            hdc,
+                            &mut p,
+                            &mut mid,
+                            DT_CENTER | DT_SINGLELINE | DT_VCENTER,
+                        );
                         SelectObject(hdc, old);
                     }
                     Kind::Confirm { text, .. } => {
                         let old = SelectObject(hdc, st.font.into());
-                        let mut r = RECT { left: 24, top: 24, right: rc.right - 24, bottom: 100 };
+                        let mut r = RECT {
+                            left: 24,
+                            top: 24,
+                            right: rc.right - 24,
+                            bottom: 100,
+                        };
                         let mut t: Vec<u16> = text.encode_utf16().collect();
                         DrawTextW(hdc, &mut t, &mut r, DT_CENTER | DT_WORDBREAK);
                         SelectObject(hdc, old);

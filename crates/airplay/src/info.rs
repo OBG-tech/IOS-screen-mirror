@@ -50,24 +50,39 @@ pub fn build_info(p: &InfoParams<'_>) -> Vec<u8> {
     root.insert("audioLatencies".into(), Value::Array(latencies));
 
     let mut display = Dictionary::new();
-    display.insert("uuid".into(), Value::String("e0ff8a27-6738-3d56-8a16-cc53aacee925".into()));
+    display.insert(
+        "uuid".into(),
+        Value::String("e0ff8a27-6738-3d56-8a16-cc53aacee925".into()),
+    );
     display.insert("width".into(), int(p.display.width as i64));
     display.insert("height".into(), int(p.display.height as i64));
     display.insert("widthPixels".into(), int(p.display.width as i64));
     display.insert("heightPixels".into(), int(p.display.height as i64));
     display.insert("widthPhysical".into(), Value::Boolean(false));
     display.insert("heightPhysical".into(), Value::Boolean(false));
-    display.insert("refreshRate".into(), Value::Real(1.0 / p.display.max_fps.max(1) as f64));
+    display.insert(
+        "refreshRate".into(),
+        Value::Real(1.0 / p.display.max_fps.max(1) as f64),
+    );
     display.insert("maxFPS".into(), int(p.display.max_fps as i64));
     display.insert("overscanned".into(), Value::Boolean(false));
     display.insert("rotation".into(), Value::Boolean(false));
     display.insert("features".into(), int(if p.hevc { 30 } else { 14 }));
-    root.insert("displays".into(), Value::Array(vec![Value::Dictionary(display)]));
+    root.insert(
+        "displays".into(),
+        Value::Array(vec![Value::Dictionary(display)]),
+    );
 
     let features = ((discovery_txt::FEATURES_HI as i64) << 32) | discovery_txt::FEATURES_LO as i64;
     root.insert("features".into(), int(features));
-    root.insert("deviceID".into(), Value::String(p.identity.device_id_string()));
-    root.insert("macAddress".into(), Value::String(p.identity.device_id_string()));
+    root.insert(
+        "deviceID".into(),
+        Value::String(p.identity.device_id_string()),
+    );
+    root.insert(
+        "macAddress".into(),
+        Value::String(p.identity.device_id_string()),
+    );
     root.insert("keepAliveLowPower".into(), Value::Boolean(true));
     root.insert("keepAliveSendStatsAsBody".into(), Value::Boolean(true));
     root.insert("model".into(), Value::String(MODEL.into()));
@@ -99,7 +114,11 @@ mod tests {
         let bytes = build_info(&InfoParams {
             identity: &id,
             name: "PC",
-            display: DisplayParams { width: 1920, height: 1080, max_fps: 60 },
+            display: DisplayParams {
+                width: 1920,
+                height: 1080,
+                max_fps: 60,
+            },
             hevc: false,
             pin_required: true,
         });
@@ -107,7 +126,9 @@ mod tests {
         let v = Value::from_reader(std::io::Cursor::new(&bytes)).unwrap();
         let d = v.as_dictionary().unwrap();
         assert_eq!(d.get("name").and_then(|v| v.as_string()), Some("PC"));
-        let disp = d.get("displays").unwrap().as_array().unwrap()[0].as_dictionary().unwrap();
+        let disp = d.get("displays").unwrap().as_array().unwrap()[0]
+            .as_dictionary()
+            .unwrap();
         assert_eq!(disp.get("width").unwrap().as_unsigned_integer(), Some(1920));
     }
 }

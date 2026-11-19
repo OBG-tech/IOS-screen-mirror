@@ -12,11 +12,16 @@ use windows::Win32::Foundation::{
 use windows::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
 };
-use windows::Win32::Security::{GetTokenInformation, TokenUser, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER};
-use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAGS_AND_ATTRIBUTES, PIPE_ACCESS_DUPLEX};
+use windows::Win32::Security::{
+    GetTokenInformation, TokenUser, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY,
+    TOKEN_USER,
+};
+use windows::Win32::Storage::FileSystem::{
+    FILE_FLAGS_AND_ATTRIBUTES, FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX,
+};
 use windows::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE,
-    PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
+    ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
+    PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
 };
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
@@ -28,7 +33,13 @@ pub fn current_user_sid() -> Result<String> {
         let mut len = 0u32;
         let _ = GetTokenInformation(token, TokenUser, None, 0, &mut len);
         let mut buf = vec![0u8; len as usize];
-        let r = GetTokenInformation(token, TokenUser, Some(buf.as_mut_ptr() as *mut _), len, &mut len);
+        let r = GetTokenInformation(
+            token,
+            TokenUser,
+            Some(buf.as_mut_ptr() as *mut _),
+            len,
+            &mut len,
+        );
         let _ = CloseHandle(token);
         r?;
         let user = &*(buf.as_ptr() as *const TOKEN_USER);
@@ -49,7 +60,12 @@ impl OwnerOnlySd {
         let sddl = wide(&format!("D:P(A;;GA;;;{sid})"));
         let mut sd = PSECURITY_DESCRIPTOR::default();
         unsafe {
-            ConvertStringSecurityDescriptorToSecurityDescriptorW(PCWSTR(sddl.as_ptr()), SDDL_REVISION_1, &mut sd, None)?;
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                PCWSTR(sddl.as_ptr()),
+                SDDL_REVISION_1,
+                &mut sd,
+                None,
+            )?;
         }
         Ok(OwnerOnlySd(sd))
     }
@@ -74,7 +90,11 @@ unsafe impl Send for PipeServer {}
 
 impl PipeServer {
     pub fn new(name: &str, user_sid: &str) -> Result<Self> {
-        Ok(PipeServer { name: wide(name), sd: OwnerOnlySd::new(user_sid)?, first: true })
+        Ok(PipeServer {
+            name: wide(name),
+            sd: OwnerOnlySd::new(user_sid)?,
+            first: true,
+        })
     }
 
     /// Block until a client connects; returns the connected stream.
@@ -125,5 +145,8 @@ impl PipeServer {
 
 /// Client side: open an existing pipe.
 pub fn connect(name: &str) -> std::io::Result<File> {
-    std::fs::OpenOptions::new().read(true).write(true).open(name)
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(name)
 }

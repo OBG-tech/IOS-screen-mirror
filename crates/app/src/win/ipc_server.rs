@@ -47,7 +47,9 @@ impl IpcServer {
                 match conn {
                     Ok(f) => {
                         let (ev, subs) = (events.clone(), s2.clone());
-                        let _ = std::thread::Builder::new().name("ipc-conn".into()).spawn(move || serve(f, ev, subs));
+                        let _ = std::thread::Builder::new()
+                            .name("ipc-conn".into())
+                            .spawn(move || serve(f, ev, subs));
                     }
                     Err(e) => {
                         tracing::error!(error = %e, "IPC accept failed");
@@ -56,13 +58,22 @@ impl IpcServer {
                 }
             })
             .map_err(win_platform::PlatformError::Io)?;
-        Ok(IpcServer { subs, stopping, name })
+        Ok(IpcServer {
+            subs,
+            stopping,
+            name,
+        })
     }
 
     /// Push a status update to every subscriber; drops dead connections.
     pub fn push_status(&self, status: &Status) {
-        let msg = Response::StatusChanged { status: status.clone() };
-        self.subs.list.lock().retain_mut(|f| ipc::write_message(f, &msg).is_ok());
+        let msg = Response::StatusChanged {
+            status: status.clone(),
+        };
+        self.subs
+            .list
+            .lock()
+            .retain_mut(|f| ipc::write_message(f, &msg).is_ok());
     }
 
     pub fn stop(&self) {
@@ -82,7 +93,10 @@ impl Drop for IpcServer {
 fn serve(mut f: File, events: EventSender, subs: Arc<Subscribers>) {
     // Handshake.
     match ipc::read_message::<_, Request>(&mut f) {
-        Ok(Request::Hello { protocol_version, app_version }) => {
+        Ok(Request::Hello {
+            protocol_version,
+            app_version,
+        }) => {
             if protocol_version != PROTOCOL_VERSION {
                 tracing::warn!(protocol_version, %app_version, "IPC version mismatch");
                 let _ = ipc::write_message(
@@ -94,7 +108,14 @@ fn serve(mut f: File, events: EventSender, subs: Arc<Subscribers>) {
                 );
                 return;
             }
-            if ipc::write_message(&mut f, &Response::HelloOk { app_version: ism_common::VERSION.into() }).is_err() {
+            if ipc::write_message(
+                &mut f,
+                &Response::HelloOk {
+                    app_version: ism_common::VERSION.into(),
+                },
+            )
+            .is_err()
+            {
                 return;
             }
         }
@@ -110,7 +131,10 @@ fn serve(mut f: File, events: EventSender, subs: Arc<Subscribers>) {
                 // Send the current status first via the UI thread, then hand
                 // the handle to the subscriber list (push-only from now on).
                 let (tx, rx) = bounded(1);
-                events.send(UiEvent::Ipc { req: Request::GetStatus, reply: tx });
+                events.send(UiEvent::Ipc {
+                    req: Request::GetStatus,
+                    reply: tx,
+                });
                 if let Ok(Response::Status { status }) = rx.recv_timeout(Duration::from_secs(5)) {
                     if ipc::write_message(&mut f, &Response::StatusChanged { status }).is_err() {
                         return;
@@ -122,7 +146,10 @@ fn serve(mut f: File, events: EventSender, subs: Arc<Subscribers>) {
             Request::Hello { .. } => {
                 let _ = ipc::write_message(
                     &mut f,
-                    &Response::Error { code: ErrorCode::InvalidRequest, message: "duplicate hello".into() },
+                    &Response::Error {
+                        code: ErrorCode::InvalidRequest,
+                        message: "duplicate hello".into(),
+                    },
                 );
             }
             req => {

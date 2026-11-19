@@ -71,11 +71,19 @@ pub fn read_request<R: BufRead>(r: &mut R) -> Result<Request, ParseError> {
             break;
         }
     }
-    let start = std::str::from_utf8(&line).map_err(|_| ParseError::Malformed("request line not utf-8"))?;
+    let start =
+        std::str::from_utf8(&line).map_err(|_| ParseError::Malformed("request line not utf-8"))?;
     let mut parts = start.split(' ');
-    let method = parts.next().filter(|s| !s.is_empty()).ok_or(ParseError::Malformed("method"))?.to_owned();
+    let method = parts
+        .next()
+        .filter(|s| !s.is_empty())
+        .ok_or(ParseError::Malformed("method"))?
+        .to_owned();
     let uri = parts.next().ok_or(ParseError::Malformed("uri"))?.to_owned();
-    let protocol = parts.next().ok_or(ParseError::Malformed("protocol"))?.to_owned();
+    let protocol = parts
+        .next()
+        .ok_or(ParseError::Malformed("protocol"))?
+        .to_owned();
     if !(protocol.starts_with("RTSP/") || protocol.starts_with("HTTP/")) {
         return Err(ParseError::Malformed("unknown protocol"));
     }
@@ -92,14 +100,25 @@ pub fn read_request<R: BufRead>(r: &mut R) -> Result<Request, ParseError> {
         if headers.len() >= MAX_HEADERS {
             return Err(ParseError::Malformed("too many headers"));
         }
-        let s = std::str::from_utf8(&line).map_err(|_| ParseError::Malformed("header not utf-8"))?;
-        let (k, v) = s.split_once(':').ok_or(ParseError::Malformed("header without colon"))?;
+        let s =
+            std::str::from_utf8(&line).map_err(|_| ParseError::Malformed("header not utf-8"))?;
+        let (k, v) = s
+            .split_once(':')
+            .ok_or(ParseError::Malformed("header without colon"))?;
         headers.push((k.trim().to_owned(), v.trim().to_owned()));
     }
 
-    let mut req = Request { method, uri, protocol, headers, body: Vec::new() };
+    let mut req = Request {
+        method,
+        uri,
+        protocol,
+        headers,
+        body: Vec::new(),
+    };
     if let Some(len) = req.header("Content-Length") {
-        let len: usize = len.parse().map_err(|_| ParseError::Malformed("content-length"))?;
+        let len: usize = len
+            .parse()
+            .map_err(|_| ParseError::Malformed("content-length"))?;
         if len > MAX_BODY {
             return Err(ParseError::Malformed("body too large"));
         }
@@ -119,7 +138,12 @@ pub struct Response {
 
 impl Response {
     pub fn new(status: u16) -> Self {
-        Response { status, reason: reason(status), headers: Vec::new(), body: Vec::new() }
+        Response {
+            status,
+            reason: reason(status),
+            headers: Vec::new(),
+            body: Vec::new(),
+        }
     }
 
     pub fn ok() -> Self {
@@ -132,7 +156,8 @@ impl Response {
     }
 
     pub fn body(mut self, content_type: &str, body: Vec<u8>) -> Self {
-        self.headers.push(("Content-Type".into(), content_type.to_owned()));
+        self.headers
+            .push(("Content-Type".into(), content_type.to_owned()));
         self.body = body;
         self
     }
@@ -198,7 +223,10 @@ POST /pair-setup RTSP/1.0\r\nCSeq: 2\r\nContent-Length: 4\r\n\r\nabcd";
     fn response_echoes_cseq() {
         let req = read_request(&mut &b"OPTIONS * RTSP/1.0\r\nCSeq: 7\r\n\r\n"[..]).unwrap();
         let mut out = Vec::new();
-        Response::ok().header("Public", "SETUP").write_to(&mut out, &req).unwrap();
+        Response::ok()
+            .header("Public", "SETUP")
+            .write_to(&mut out, &req)
+            .unwrap();
         let s = String::from_utf8(out).unwrap();
         assert!(s.starts_with("RTSP/1.0 200 OK\r\nCSeq: 7\r\n"));
         assert!(s.ends_with("Content-Length: 0\r\n\r\n"));

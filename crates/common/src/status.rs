@@ -158,8 +158,14 @@ mod tests {
 
     #[test]
     fn worst_prefers_errors() {
-        assert_eq!(worst(&[Problem::CpuDecode, Problem::NoPorts]), Some(Problem::NoPorts));
-        assert_eq!(worst(&[Problem::AudioFallback, Problem::PublicNetwork]), Some(Problem::PublicNetwork));
+        assert_eq!(
+            worst(&[Problem::CpuDecode, Problem::NoPorts]),
+            Some(Problem::NoPorts)
+        );
+        assert_eq!(
+            worst(&[Problem::AudioFallback, Problem::PublicNetwork]),
+            Some(Problem::PublicNetwork)
+        );
         assert_eq!(worst(&[]), None);
     }
 }

@@ -27,7 +27,10 @@ pub enum PairingError {
 
 /// Legacy `/pair-setup` with a 32-byte body: the client's long-term Ed25519
 /// public key. Reply with ours.
-pub fn legacy_pair_setup(identity: &DeviceIdentity, body: &[u8]) -> Result<([u8; 32], Vec<u8>), PairingError> {
+pub fn legacy_pair_setup(
+    identity: &DeviceIdentity,
+    body: &[u8],
+) -> Result<([u8; 32], Vec<u8>), PairingError> {
     let client: [u8; 32] = body.try_into().map_err(|_| PairingError::Malformed)?;
     Ok((client, identity.public_key().to_vec()))
 }
@@ -53,7 +56,13 @@ pub struct PairVerify {
 
 impl Default for PairVerify {
     fn default() -> Self {
-        PairVerify { ecdh_secret: None, ours: [0; 32], theirs: [0; 32], their_ed: None, verified: false }
+        PairVerify {
+            ecdh_secret: None,
+            ours: [0; 32],
+            theirs: [0; 32],
+            their_ed: None,
+            verified: false,
+        }
     }
 }
 
@@ -63,7 +72,11 @@ impl PairVerify {
     /// * step 1: `01 00 00 00 ‖ client_x25519(32) ‖ client_ed25519(32)` →
     ///   `server_x25519(32) ‖ AES-CTR(sign(server_x ‖ client_x))(64)`
     /// * step 2: `00 00 00 00 ‖ AES-CTR(sign(client_x ‖ server_x))(64)` → empty
-    pub fn handle(&mut self, identity: &DeviceIdentity, body: &[u8]) -> Result<Vec<u8>, PairingError> {
+    pub fn handle(
+        &mut self,
+        identity: &DeviceIdentity,
+        body: &[u8],
+    ) -> Result<Vec<u8>, PairingError> {
         if body.len() < 4 {
             return Err(PairingError::Malformed);
         }
@@ -176,7 +189,11 @@ mod tests {
         let mut msg = [0u8; 64];
         msg[..32].copy_from_slice(&server_x);
         msg[32..].copy_from_slice(&client_xpub);
-        server.signing_key.verifying_key().verify(&msg, &Signature::from_bytes(&sig)).unwrap();
+        server
+            .signing_key
+            .verifying_key()
+            .verify(&msg, &Signature::from_bytes(&sig))
+            .unwrap();
 
         // client signature, encrypted with the continued keystream
         let mut msg2 = [0u8; 64];

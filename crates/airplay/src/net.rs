@@ -25,7 +25,11 @@ fn new_socket(scope: BindScope, ty: Type, proto: Protocol) -> io::Result<(Socket
             Ok((s, IpAddr::V6(Ipv6Addr::UNSPECIFIED)))
         }
         BindScope::Addr(ip) => {
-            let d = if ip.is_ipv4() { Domain::IPV4 } else { Domain::IPV6 };
+            let d = if ip.is_ipv4() {
+                Domain::IPV4
+            } else {
+                Domain::IPV6
+            };
             Ok((Socket::new(d, ty, Some(proto))?, ip))
         }
     }
@@ -54,7 +58,8 @@ pub fn bind_with_fallback<T>(
     taken: &[u16],
     mut bind: impl FnMut(u16) -> io::Result<T>,
 ) -> io::Result<(T, u16)> {
-    let candidates = std::iter::once(preferred).chain((PORT_MIN..=PORT_MAX).filter(move |p| *p != preferred));
+    let candidates =
+        std::iter::once(preferred).chain((PORT_MIN..=PORT_MAX).filter(move |p| *p != preferred));
     let mut last = None;
     for p in candidates {
         if taken.contains(&p) {
@@ -85,9 +90,17 @@ mod tests {
 
     #[test]
     fn fallback_skips_busy() {
-        let (_a, pa) = bind_with_fallback(0, &[], |p| bind_udp(BindScope::DualStackAny, p)).unwrap();
+        let (_a, pa) =
+            bind_with_fallback(0, &[], |p| bind_udp(BindScope::DualStackAny, p)).unwrap();
         let _ = pa;
-        let (x, p) = bind_with_fallback(7000, &[7000, 7001], |p| if p == 7002 { Ok(p) } else { Err(io::Error::other("busy")) }).unwrap();
+        let (x, p) = bind_with_fallback(7000, &[7000, 7001], |p| {
+            if p == 7002 {
+                Ok(p)
+            } else {
+                Err(io::Error::other("busy"))
+            }
+        })
+        .unwrap();
         assert_eq!((x, p), (7002, 7002));
     }
 }

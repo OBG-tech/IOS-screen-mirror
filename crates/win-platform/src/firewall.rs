@@ -12,7 +12,10 @@ use windows::Win32::NetworkManagement::WindowsFirewall::*;
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 
 pub const GROUP: &str = "ios-screen-mirror";
-const RULES: [(&str, i32); 2] = [("ios-screen-mirror (TCP-In)", 6), ("ios-screen-mirror (UDP-In)", 17)];
+const RULES: [(&str, i32); 2] = [
+    ("ios-screen-mirror (TCP-In)", 6),
+    ("ios-screen-mirror (UDP-In)", 17),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct FirewallStatus {
@@ -67,7 +70,9 @@ pub fn remove() -> Result<()> {
                 if rules.Item(&BSTR::from(name)).is_err() {
                     break;
                 }
-                rules.Remove(&BSTR::from(name)).map_err(PlatformError::from)?;
+                rules
+                    .Remove(&BSTR::from(name))
+                    .map_err(PlatformError::from)?;
             }
         }
     }
@@ -82,7 +87,9 @@ fn norm_path(p: &str) -> String {
     if s.contains('%') {
         let src = crate::util::wide(&s);
         let mut buf = vec![0u16; 1024];
-        let n = unsafe { ExpandEnvironmentStringsW(windows::core::PCWSTR(src.as_ptr()), Some(&mut buf)) } as usize;
+        let n = unsafe {
+            ExpandEnvironmentStringsW(windows::core::PCWSTR(src.as_ptr()), Some(&mut buf))
+        } as usize;
         if n > 0 && n <= buf.len() {
             s = crate::util::from_wide(&buf);
         }
@@ -93,7 +100,9 @@ fn norm_path(p: &str) -> String {
 
 /// Rule covers every local port (empty or `*`).
 fn any_port(r: &INetFwRule) -> bool {
-    let p = unsafe { r.LocalPorts() }.map(|b| b.to_string()).unwrap_or_default();
+    let p = unsafe { r.LocalPorts() }
+        .map(|b| b.to_string())
+        .unwrap_or_default();
     let p = p.trim();
     p.is_empty() || p == "*"
 }
@@ -126,7 +135,11 @@ pub fn status(exe: &str) -> Result<FirewallStatus> {
             let rule = {
                 let inner = &v[0].Anonymous.Anonymous;
                 if inner.vt == VT_DISPATCH {
-                    inner.Anonymous.pdispVal.as_ref().and_then(|d| d.cast::<INetFwRule>().ok())
+                    inner
+                        .Anonymous
+                        .pdispVal
+                        .as_ref()
+                        .and_then(|d| d.cast::<INetFwRule>().ok())
                 } else {
                     None
                 }
@@ -134,11 +147,15 @@ pub fn status(exe: &str) -> Result<FirewallStatus> {
             let _ = VariantClear(&mut v[0]);
             let Some(r) = rule else { continue };
 
-            let Ok(app) = r.ApplicationName() else { continue };
+            let Ok(app) = r.ApplicationName() else {
+                continue;
+            };
             if app.is_empty() || norm_path(&app.to_string()) != exe_n {
                 continue;
             }
-            if r.Direction().ok() != Some(NET_FW_RULE_DIR_IN) || r.Enabled().ok() != Some(VARIANT_TRUE) {
+            if r.Direction().ok() != Some(NET_FW_RULE_DIR_IN)
+                || r.Enabled().ok() != Some(VARIANT_TRUE)
+            {
                 continue;
             }
             let protos: &[usize] = match r.Protocol().unwrap_or(0) {
@@ -157,17 +174,29 @@ pub fn status(exe: &str) -> Result<FirewallStatus> {
                 continue;
             }
             let prof = r.Profiles().unwrap_or(0);
-            let target = if r.Action().ok() == Some(NET_FW_ACTION_ALLOW) { &mut allow } else { &mut block };
+            let target = if r.Action().ok() == Some(NET_FW_ACTION_ALLOW) {
+                &mut allow
+            } else {
+                &mut block
+            };
             for &p in protos {
                 target[p] |= prof;
             }
         }
 
         let allowed = |profile: NET_FW_PROFILE_TYPE2| -> bool {
-            if pol.get_FirewallEnabled(profile).map(|v| v == VARIANT_FALSE).unwrap_or(false) {
+            if pol
+                .get_FirewallEnabled(profile)
+                .map(|v| v == VARIANT_FALSE)
+                .unwrap_or(false)
+            {
                 return true;
             }
-            if pol.get_BlockAllInboundTraffic(profile).map(|v| v != VARIANT_FALSE).unwrap_or(false) {
+            if pol
+                .get_BlockAllInboundTraffic(profile)
+                .map(|v| v != VARIANT_FALSE)
+                .unwrap_or(false)
+            {
                 return false;
             }
             (0..2).all(|p| allow[p] & profile.0 != 0 && block[p] & profile.0 == 0)
@@ -195,10 +224,12 @@ const RULES_KEY: windows::core::PCWSTR =
 
 impl FirewallWatcher {
     pub fn new(cb: impl Fn() + Send + 'static) -> Result<Self> {
+        use windows::Win32::Foundation::WAIT_OBJECT_0;
         use windows::Win32::Foundation::{CloseHandle, HANDLE};
         use windows::Win32::System::Registry::*;
-        use windows::Win32::System::Threading::{CreateEventW, WaitForMultipleObjects, WaitForSingleObject, INFINITE};
-        use windows::Win32::Foundation::WAIT_OBJECT_0;
+        use windows::Win32::System::Threading::{
+            CreateEventW, WaitForMultipleObjects, WaitForSingleObject, INFINITE,
+        };
 
         let mut key = HKEY::default();
         unsafe {
@@ -207,7 +238,13 @@ impl FirewallWatcher {
                 .map_err(PlatformError::from)?;
         }
         let arm = move |key: HKEY, ev: HANDLE| unsafe {
-            RegNotifyChangeKeyValue(key, true, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, Some(ev), true)
+            RegNotifyChangeKeyValue(
+                key,
+                true,
+                REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET,
+                Some(ev),
+                true,
+            )
         };
         let (change, stop) = unsafe {
             let change = CreateEventW(None, false, false, None);
@@ -261,7 +298,10 @@ impl FirewallWatcher {
                     let _ = RegCloseKey(key);
                 }
             })?;
-        Ok(FirewallWatcher { stop: stop_raw, thread: Some(thread) })
+        Ok(FirewallWatcher {
+            stop: stop_raw,
+            thread: Some(thread),
+        })
     }
 }
 

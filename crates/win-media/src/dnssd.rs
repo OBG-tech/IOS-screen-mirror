@@ -63,17 +63,29 @@ pub struct Registration {
 
 unsafe impl Send for Registration {}
 
-unsafe extern "system" fn on_complete(status: u32, ctx: *const core::ffi::c_void, inst: *const DNS_SERVICE_INSTANCE) {
+unsafe extern "system" fn on_complete(
+    status: u32,
+    ctx: *const core::ffi::c_void,
+    inst: *const DNS_SERVICE_INSTANCE,
+) {
     if !ctx.is_null() {
         let ctx = &*(ctx as *const Ctx);
-        let _ = ctx.tx.try_send(RegisterResult { service: ctx.service.clone(), instance: ctx.instance.clone(), status });
+        let _ = ctx.tx.try_send(RegisterResult {
+            service: ctx.service.clone(),
+            instance: ctx.instance.clone(),
+            status,
+        });
     }
     if !inst.is_null() {
         DnsServiceFreeInstance(inst);
     }
 }
 
-unsafe extern "system" fn on_deregistered(_: u32, _: *const core::ffi::c_void, inst: *const DNS_SERVICE_INSTANCE) {
+unsafe extern "system" fn on_deregistered(
+    _: u32,
+    _: *const core::ffi::c_void,
+    inst: *const DNS_SERVICE_INSTANCE,
+) {
     if !inst.is_null() {
         DnsServiceFreeInstance(inst);
     }
@@ -106,11 +118,17 @@ pub fn register(spec: &ServiceSpec, tx: Sender<RegisterResult>) -> Result<Regist
         )
     };
     if instance.is_null() {
-        return Err(MediaError::Other("DnsServiceConstructInstance failed".into()));
+        return Err(MediaError::Other(
+            "DnsServiceConstructInstance failed".into(),
+        ));
     }
     strings.push(name);
     strings.push(host);
-    let ctx = Box::new(Ctx { tx, service: spec.service.clone(), instance: spec.instance.clone() });
+    let ctx = Box::new(Ctx {
+        tx,
+        service: spec.service.clone(),
+        instance: spec.instance.clone(),
+    });
     let req = Box::new(DNS_SERVICE_REGISTER_REQUEST {
         Version: DNS_QUERY_REQUEST_VERSION1.0,
         InterfaceIndex: spec.if_index,
@@ -123,9 +141,16 @@ pub fn register(spec: &ServiceSpec, tx: Sender<RegisterResult>) -> Result<Regist
     let status = unsafe { DnsServiceRegister(&*req, None) };
     if status != DNS_REQUEST_PENDING {
         unsafe { DnsServiceFreeInstance(instance) };
-        return Err(MediaError::Other(format!("DnsServiceRegister failed: {status}")));
+        return Err(MediaError::Other(format!(
+            "DnsServiceRegister failed: {status}"
+        )));
     }
-    Ok(Registration { req, instance, _ctx: ctx, _strings: strings })
+    Ok(Registration {
+        req,
+        instance,
+        _ctx: ctx,
+        _strings: strings,
+    })
 }
 
 impl Drop for Registration {

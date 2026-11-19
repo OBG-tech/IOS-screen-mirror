@@ -23,9 +23,18 @@ mod ffi {
 
     extern "C" {
         pub fn fairplay_init(logger: *mut c_void) -> *mut fairplay_t;
-        pub fn fairplay_setup(fp: *mut fairplay_t, req: *const c_uchar, res: *mut c_uchar) -> c_int;
-        pub fn fairplay_handshake(fp: *mut fairplay_t, req: *const c_uchar, res: *mut c_uchar) -> c_int;
-        pub fn fairplay_decrypt(fp: *mut fairplay_t, input: *const c_uchar, output: *mut c_uchar) -> c_int;
+        pub fn fairplay_setup(fp: *mut fairplay_t, req: *const c_uchar, res: *mut c_uchar)
+            -> c_int;
+        pub fn fairplay_handshake(
+            fp: *mut fairplay_t,
+            req: *const c_uchar,
+            res: *mut c_uchar,
+        ) -> c_int;
+        pub fn fairplay_decrypt(
+            fp: *mut fairplay_t,
+            input: *const c_uchar,
+            output: *mut c_uchar,
+        ) -> c_int;
         pub fn fairplay_destroy(fp: *mut fairplay_t);
     }
 }
@@ -74,7 +83,10 @@ impl FairPlay {
     }
 
     #[cfg(not(ism_no_fairplay))]
-    pub fn setup(&mut self, req: &[u8; SETUP_REQ_LEN]) -> Result<[u8; SETUP_RES_LEN], FairPlayError> {
+    pub fn setup(
+        &mut self,
+        req: &[u8; SETUP_REQ_LEN],
+    ) -> Result<[u8; SETUP_RES_LEN], FairPlayError> {
         // fairplay_setup indexes its reply table with req[14]; guard it.
         if req[4] != 0x03 || req[14] > 3 {
             return Err(FairPlayError::Unsupported);
@@ -88,7 +100,10 @@ impl FairPlay {
     }
 
     #[cfg(not(ism_no_fairplay))]
-    pub fn handshake(&mut self, req: &[u8; HANDSHAKE_REQ_LEN]) -> Result<[u8; HANDSHAKE_RES_LEN], FairPlayError> {
+    pub fn handshake(
+        &mut self,
+        req: &[u8; HANDSHAKE_REQ_LEN],
+    ) -> Result<[u8; HANDSHAKE_RES_LEN], FairPlayError> {
         let mut res = [0u8; HANDSHAKE_RES_LEN];
         let rc = unsafe { ffi::fairplay_handshake(self.raw, req.as_ptr(), res.as_mut_ptr()) };
         if rc != 0 {
@@ -112,12 +127,18 @@ impl FairPlay {
     }
 
     #[cfg(ism_no_fairplay)]
-    pub fn setup(&mut self, _req: &[u8; SETUP_REQ_LEN]) -> Result<[u8; SETUP_RES_LEN], FairPlayError> {
+    pub fn setup(
+        &mut self,
+        _req: &[u8; SETUP_REQ_LEN],
+    ) -> Result<[u8; SETUP_RES_LEN], FairPlayError> {
         Err(FairPlayError::Unavailable)
     }
 
     #[cfg(ism_no_fairplay)]
-    pub fn handshake(&mut self, _req: &[u8; HANDSHAKE_REQ_LEN]) -> Result<[u8; HANDSHAKE_RES_LEN], FairPlayError> {
+    pub fn handshake(
+        &mut self,
+        _req: &[u8; HANDSHAKE_REQ_LEN],
+    ) -> Result<[u8; HANDSHAKE_RES_LEN], FairPlayError> {
         Err(FairPlayError::Unavailable)
     }
 

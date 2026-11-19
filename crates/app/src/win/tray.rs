@@ -124,16 +124,38 @@ impl Tray {
         unsafe {
             let menu = CreatePopupMenu().ok()?;
             let mut keep: Vec<Wide> = Vec::new();
-            let add = |menu: HMENU, flags: MENU_ITEM_FLAGS, id: usize, text: &str, keep: &mut Vec<Wide>| {
+            let add = |menu: HMENU,
+                       flags: MENU_ITEM_FLAGS,
+                       id: usize,
+                       text: &str,
+                       keep: &mut Vec<Wide>| {
                 let w = Wide::new(text);
                 let _ = AppendMenuW(menu, flags, id, w.pcwstr());
                 keep.push(w);
             };
-            add(menu, MF_STRING | MF_DISABLED, 0, &format!("ios-screen-mirror  ·  {}", m.name), &mut keep);
+            add(
+                menu,
+                MF_STRING | MF_DISABLED,
+                0,
+                &format!("ios-screen-mirror  ·  {}", m.name),
+                &mut keep,
+            );
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
             if let Some((dev, fmt)) = &m.session {
-                add(menu, MF_STRING | MF_DISABLED, 0, &l.fmt(Key::TrayCurrent, &[dev, fmt]), &mut keep);
-                add(menu, MF_STRING, cmd::DISCONNECT as usize, l.tr(Key::TrayDisconnect), &mut keep);
+                add(
+                    menu,
+                    MF_STRING | MF_DISABLED,
+                    0,
+                    &l.fmt(Key::TrayCurrent, &[dev, fmt]),
+                    &mut keep,
+                );
+                add(
+                    menu,
+                    MF_STRING,
+                    cmd::DISCONNECT as usize,
+                    l.tr(Key::TrayDisconnect),
+                    &mut keep,
+                );
                 let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
             }
             let audio = CreatePopupMenu().ok()?;
@@ -155,7 +177,13 @@ impl Tray {
                     &mut keep,
                 );
             }
-            add(menu, MF_POPUP, audio.0 as usize, l.tr(Key::TrayAudioOutput), &mut keep);
+            add(
+                menu,
+                MF_POPUP,
+                audio.0 as usize,
+                l.tr(Key::TrayAudioOutput),
+                &mut keep,
+            );
             add(
                 menu,
                 MF_STRING | if m.topmost { MF_CHECKED } else { MF_UNCHECKED },
@@ -164,21 +192,46 @@ impl Tray {
                 &mut keep,
             );
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
-            add(menu, MF_STRING, cmd::SETTINGS as usize, l.tr(Key::TraySettings), &mut keep);
             add(
                 menu,
-                MF_STRING | if m.autostart { MF_CHECKED } else { MF_UNCHECKED },
+                MF_STRING,
+                cmd::SETTINGS as usize,
+                l.tr(Key::TraySettings),
+                &mut keep,
+            );
+            add(
+                menu,
+                MF_STRING
+                    | if m.autostart {
+                        MF_CHECKED
+                    } else {
+                        MF_UNCHECKED
+                    },
                 cmd::AUTOSTART as usize,
                 l.tr(Key::TrayAutostart),
                 &mut keep,
             );
-            add(menu, MF_STRING, cmd::EXIT as usize, l.tr(Key::TrayExit), &mut keep);
+            add(
+                menu,
+                MF_STRING,
+                cmd::EXIT as usize,
+                l.tr(Key::TrayExit),
+                &mut keep,
+            );
 
             let mut pt = POINT::default();
             let _ = GetCursorPos(&mut pt);
             // Required so the menu closes when clicking elsewhere.
             let _ = SetForegroundWindow(self.hwnd);
-            let r = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, Some(0), self.hwnd, None);
+            let r = TrackPopupMenu(
+                menu,
+                TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN,
+                pt.x,
+                pt.y,
+                Some(0),
+                self.hwnd,
+                None,
+            );
             let _ = DestroyMenu(menu);
             (r.0 != 0).then_some(r.0 as u32)
         }

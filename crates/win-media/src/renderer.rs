@@ -51,7 +51,10 @@ impl Renderer {
                 Height: height.max(1),
                 Format: DXGI_FORMAT_B8G8R8A8_UNORM,
                 Stereo: BOOL(0),
-                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
                 BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
                 BufferCount: 2,
                 Scaling: DXGI_SCALING_NONE,
@@ -93,7 +96,8 @@ impl Renderer {
         self.output_view = None;
         unsafe {
             self.ctx.ClearState();
-            self.swap.ResizeBuffers(0, w, h, DXGI_FORMAT_UNKNOWN, SWAP_FLAGS)?;
+            self.swap
+                .ResizeBuffers(0, w, h, DXGI_FORMAT_UNKNOWN, SWAP_FLAGS)?;
         }
         self.out_w = w;
         self.out_h = h;
@@ -116,7 +120,12 @@ impl Renderer {
                 self.last = Some((texture.clone(), *index, w, h));
                 self.draw(texture, *index, w, h)
             }
-            DecodedFrame::Cpu { data, stride, width, height } => {
+            DecodedFrame::Cpu {
+                data,
+                stride,
+                width,
+                height,
+            } => {
                 let tex = self.upload_nv12(data, *stride, *width, *height)?;
                 self.last = Some((tex.clone(), 0, *width, *height));
                 self.draw(&tex, 0, *width, *height)
@@ -134,7 +143,10 @@ impl Renderer {
                 MipLevels: 1,
                 ArraySize: 1,
                 Format: DXGI_FORMAT_NV12,
-                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
                 Usage: D3D11_USAGE_DYNAMIC,
                 BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
                 CPUAccessFlags: D3D11_CPU_ACCESS_WRITE.0 as u32,
@@ -142,18 +154,27 @@ impl Renderer {
             };
             let mut t = None;
             unsafe { self.device.CreateTexture2D(&desc, None, Some(&mut t))? };
-            self.upload = Some((t.ok_or(MediaError::Other("CreateTexture2D".into()))?, w2, h2));
+            self.upload = Some((
+                t.ok_or(MediaError::Other("CreateTexture2D".into()))?,
+                w2,
+                h2,
+            ));
         }
         let tex = self.upload.as_ref().unwrap().0.clone();
         unsafe {
             let mut m = D3D11_MAPPED_SUBRESOURCE::default();
-            self.ctx.Map(&tex, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut m))?;
+            self.ctx
+                .Map(&tex, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut m))?;
             let dst = m.pData as *mut u8;
             let pitch = m.RowPitch as usize;
             let s = stride as usize;
             let rows_y = h2 as usize;
             for r in 0..rows_y {
-                std::ptr::copy_nonoverlapping(data.as_ptr().add(r * s), dst.add(r * pitch), w2 as usize);
+                std::ptr::copy_nonoverlapping(
+                    data.as_ptr().add(r * s),
+                    dst.add(r * pitch),
+                    w2 as usize,
+                );
             }
             // UV plane follows Y plane in both layouts (source height = h).
             let src_uv = s * h as usize;
@@ -163,7 +184,11 @@ impl Renderer {
                 if so + w2 as usize > data.len() {
                     break;
                 }
-                std::ptr::copy_nonoverlapping(data.as_ptr().add(so), dst.add(dst_uv + r * pitch), w2 as usize);
+                std::ptr::copy_nonoverlapping(
+                    data.as_ptr().add(so),
+                    dst.add(dst_uv + r * pitch),
+                    w2 as usize,
+                );
             }
             self.ctx.Unmap(&tex, 0);
         }
@@ -176,10 +201,16 @@ impl Renderer {
         }
         let desc = D3D11_VIDEO_PROCESSOR_CONTENT_DESC {
             InputFrameFormat: D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE,
-            InputFrameRate: DXGI_RATIONAL { Numerator: 60, Denominator: 1 },
+            InputFrameRate: DXGI_RATIONAL {
+                Numerator: 60,
+                Denominator: 1,
+            },
             InputWidth: w,
             InputHeight: h,
-            OutputFrameRate: DXGI_RATIONAL { Numerator: 60, Denominator: 1 },
+            OutputFrameRate: DXGI_RATIONAL {
+                Numerator: 60,
+                Denominator: 1,
+            },
             OutputWidth: self.out_w,
             OutputHeight: self.out_h,
             Usage: D3D11_VIDEO_USAGE_PLAYBACK_NORMAL,
@@ -189,16 +220,36 @@ impl Renderer {
             let vp = self.vdev.CreateVideoProcessor(&e, 0)?;
             // Colour: BT.709 limited range in → full range RGB out (§5.4).
             if let Ok(vc1) = self.vctx.cast::<ID3D11VideoContext1>() {
-                vc1.VideoProcessorSetStreamColorSpace1(&vp, 0, DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709);
-                vc1.VideoProcessorSetOutputColorSpace1(&vp, DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709);
+                vc1.VideoProcessorSetStreamColorSpace1(
+                    &vp,
+                    0,
+                    DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709,
+                );
+                vc1.VideoProcessorSetOutputColorSpace1(
+                    &vp,
+                    DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709,
+                );
             }
             // Disable auto-processing (noise reduction, edge enhancement, …).
-            self.vctx.VideoProcessorSetStreamAutoProcessingMode(&vp, 0, false);
-            self.vctx.VideoProcessorSetStreamFrameFormat(&vp, 0, D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE);
+            self.vctx
+                .VideoProcessorSetStreamAutoProcessingMode(&vp, 0, false);
+            self.vctx.VideoProcessorSetStreamFrameFormat(
+                &vp,
+                0,
+                D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE,
+            );
             let black = D3D11_VIDEO_COLOR {
-                Anonymous: D3D11_VIDEO_COLOR_0 { RGBA: D3D11_VIDEO_COLOR_RGBA { R: 0.0, G: 0.0, B: 0.0, A: 1.0 } },
+                Anonymous: D3D11_VIDEO_COLOR_0 {
+                    RGBA: D3D11_VIDEO_COLOR_RGBA {
+                        R: 0.0,
+                        G: 0.0,
+                        B: 0.0,
+                        A: 1.0,
+                    },
+                },
             };
-            self.vctx.VideoProcessorSetOutputBackgroundColor(&vp, false, &black);
+            self.vctx
+                .VideoProcessorSetOutputBackgroundColor(&vp, false, &black);
             self.enumr = Some(e);
             self.vp = Some(vp);
         }
@@ -215,10 +266,17 @@ impl Renderer {
             let bb: ID3D11Texture2D = self.swap.GetBuffer(0)?;
             let desc = D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC {
                 ViewDimension: D3D11_VPOV_DIMENSION_TEXTURE2D,
-                Anonymous: D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC_0 { Texture2D: D3D11_TEX2D_VPOV { MipSlice: 0 } },
+                Anonymous: D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC_0 {
+                    Texture2D: D3D11_TEX2D_VPOV { MipSlice: 0 },
+                },
             };
             let mut v = None;
-            self.vdev.CreateVideoProcessorOutputView(&bb, self.enumr.as_ref().unwrap(), &desc, Some(&mut v))?;
+            self.vdev.CreateVideoProcessorOutputView(
+                &bb,
+                self.enumr.as_ref().unwrap(),
+                &desc,
+                Some(&mut v),
+            )?;
             let v = v.ok_or(MediaError::Other("CreateVideoProcessorOutputView".into()))?;
             // Flip-discard: the back buffer index rotates, but buffer 0 is
             // always the current back buffer for GetBuffer(0) in D3D11.
@@ -247,18 +305,35 @@ impl Renderer {
                 FourCC: 0,
                 ViewDimension: D3D11_VPIV_DIMENSION_TEXTURE2D,
                 Anonymous: D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC_0 {
-                    Texture2D: D3D11_TEX2D_VPIV { MipSlice: 0, ArraySlice: index },
+                    Texture2D: D3D11_TEX2D_VPIV {
+                        MipSlice: 0,
+                        ArraySlice: index,
+                    },
                 },
             };
             let mut in_view = None;
-            self.vdev.CreateVideoProcessorInputView(tex, &enumr, &in_desc, Some(&mut in_view))?;
+            self.vdev
+                .CreateVideoProcessorInputView(tex, &enumr, &in_desc, Some(&mut in_view))?;
 
-            let src = RECT { left: 0, top: 0, right: w as i32, bottom: h as i32 };
+            let src = RECT {
+                left: 0,
+                top: 0,
+                right: w as i32,
+                bottom: h as i32,
+            };
             let dst = letterbox(w, h, self.out_w, self.out_h);
-            let full = RECT { left: 0, top: 0, right: self.out_w as i32, bottom: self.out_h as i32 };
-            self.vctx.VideoProcessorSetStreamSourceRect(&vp, 0, true, Some(&src));
-            self.vctx.VideoProcessorSetStreamDestRect(&vp, 0, true, Some(&dst));
-            self.vctx.VideoProcessorSetOutputTargetRect(&vp, true, Some(&full));
+            let full = RECT {
+                left: 0,
+                top: 0,
+                right: self.out_w as i32,
+                bottom: self.out_h as i32,
+            };
+            self.vctx
+                .VideoProcessorSetStreamSourceRect(&vp, 0, true, Some(&src));
+            self.vctx
+                .VideoProcessorSetStreamDestRect(&vp, 0, true, Some(&dst));
+            self.vctx
+                .VideoProcessorSetOutputTargetRect(&vp, true, Some(&full));
 
             let stream = D3D11_VIDEO_PROCESSOR_STREAM {
                 Enable: true.into(),
@@ -294,9 +369,23 @@ impl Renderer {
 
 /// Destination rectangle preserving aspect ratio, centred with black bars.
 pub fn letterbox(src_w: u32, src_h: u32, dst_w: u32, dst_h: u32) -> RECT {
-    let (sw, sh, dw, dh) = (src_w.max(1) as u64, src_h.max(1) as u64, dst_w as u64, dst_h as u64);
-    let (w, h) = if sw * dh > sh * dw { (dw, sh * dw / sw) } else { (sw * dh / sh, dh) };
+    let (sw, sh, dw, dh) = (
+        src_w.max(1) as u64,
+        src_h.max(1) as u64,
+        dst_w as u64,
+        dst_h as u64,
+    );
+    let (w, h) = if sw * dh > sh * dw {
+        (dw, sh * dw / sw)
+    } else {
+        (sw * dh / sh, dh)
+    };
     let x = (dw - w) / 2;
     let y = (dh - h) / 2;
-    RECT { left: x as i32, top: y as i32, right: (x + w) as i32, bottom: (y + h) as i32 }
+    RECT {
+        left: x as i32,
+        top: y as i32,
+        right: (x + w) as i32,
+        bottom: (y + h) as i32,
+    }
 }

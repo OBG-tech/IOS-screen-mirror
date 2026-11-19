@@ -24,9 +24,22 @@ unsafe impl Send for Inner {}
 /// Create a ring holding at least `min_samples` interleaved f32 samples.
 pub fn ring(min_samples: usize) -> (PcmProducer, PcmConsumer) {
     let cap = min_samples.next_power_of_two().max(1024);
-    let buf = (0..cap).map(|_| UnsafeCell::new(0.0)).collect::<Vec<_>>().into_boxed_slice();
-    let inner = Arc::new(Inner { buf, head: AtomicUsize::new(0), tail: AtomicUsize::new(0), mask: cap - 1 });
-    (PcmProducer { inner: inner.clone() }, PcmConsumer { inner })
+    let buf = (0..cap)
+        .map(|_| UnsafeCell::new(0.0))
+        .collect::<Vec<_>>()
+        .into_boxed_slice();
+    let inner = Arc::new(Inner {
+        buf,
+        head: AtomicUsize::new(0),
+        tail: AtomicUsize::new(0),
+        mask: cap - 1,
+    });
+    (
+        PcmProducer {
+            inner: inner.clone(),
+        },
+        PcmConsumer { inner },
+    )
 }
 
 pub struct PcmProducer {
@@ -54,7 +67,9 @@ impl PcmProducer {
 
     pub fn len(&self) -> usize {
         let i = &*self.inner;
-        i.head.load(Ordering::Acquire).wrapping_sub(i.tail.load(Ordering::Acquire))
+        i.head
+            .load(Ordering::Acquire)
+            .wrapping_sub(i.tail.load(Ordering::Acquire))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -65,7 +80,9 @@ impl PcmProducer {
 impl PcmConsumer {
     pub fn len(&self) -> usize {
         let i = &*self.inner;
-        i.head.load(Ordering::Acquire).wrapping_sub(i.tail.load(Ordering::Relaxed))
+        i.head
+            .load(Ordering::Acquire)
+            .wrapping_sub(i.tail.load(Ordering::Relaxed))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -118,7 +135,11 @@ pub struct GainRamp {
 
 impl Default for GainRamp {
     fn default() -> Self {
-        GainRamp { current: 1.0, target: 1.0, step: 0.0 }
+        GainRamp {
+            current: 1.0,
+            target: 1.0,
+            step: 0.0,
+        }
     }
 }
 
@@ -137,7 +158,9 @@ impl GainRamp {
         for frame in buf.chunks_exact_mut(CHANNELS) {
             if self.step != 0.0 {
                 self.current += self.step;
-                if (self.step > 0.0 && self.current >= self.target) || (self.step < 0.0 && self.current <= self.target) {
+                if (self.step > 0.0 && self.current >= self.target)
+                    || (self.step < 0.0 && self.current <= self.target)
+                {
                     self.current = self.target;
                     self.step = 0.0;
                 }

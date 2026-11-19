@@ -7,10 +7,12 @@ use client::{Client, ConnectError, Event};
 use crossbeam_channel::{unbounded, Receiver};
 use eframe::egui;
 use i18n::{Key, Lang, LangPref};
-use ism_common::config::{validate_device_name, AudioOutput, CodecPref, Config, DecodeGpu, LatencyMode, QualityCap};
+use ism_common::config::TrustedDevice;
+use ism_common::config::{
+    validate_device_name, AudioOutput, CodecPref, Config, DecodeGpu, LatencyMode, QualityCap,
+};
 use ism_common::ipc::{Request, Response};
 use ism_common::status::{AudioDeviceInfo, GpuList, InstallKind, NetworkCategory, Status};
-use ism_common::config::TrustedDevice;
 use std::sync::Arc;
 
 /// Entry point for `--settings`. Returns the process exit code.
@@ -69,11 +71,16 @@ struct SettingsApp {
 
 fn load_cjk_font(ctx: &egui::Context) {
     let windir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into());
-    let candidates = [format!(r"{windir}\Fonts\msyh.ttc"), format!(r"{windir}\Fonts\simsun.ttc")];
+    let candidates = [
+        format!(r"{windir}\Fonts\msyh.ttc"),
+        format!(r"{windir}\Fonts\simsun.ttc"),
+    ];
     for path in candidates {
         if let Ok(bytes) = std::fs::read(&path) {
             let mut fonts = egui::FontDefinitions::default();
-            fonts.font_data.insert("cjk".into(), Arc::new(egui::FontData::from_owned(bytes)));
+            fonts
+                .font_data
+                .insert("cjk".into(), Arc::new(egui::FontData::from_owned(bytes)));
             for fam in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
                 fonts.families.entry(fam).or_default().push("cjk".into());
             }
@@ -178,52 +185,62 @@ impl SettingsApp {
     }
 
     fn ui_general(&mut self, ui: &mut egui::Ui, l: Lang) {
-        egui::Grid::new("general").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
-            ui.label(l.tr(Key::SetDeviceName));
-            ui.vertical(|ui| {
-                let r = ui.add(egui::TextEdit::singleline(&mut self.name_input).char_limit(63));
-                // Enforce the 63-byte UTF-8 limit (§4.1).
-                while self.name_input.len() > 63 {
-                    self.name_input.pop();
-                }
-                if r.lost_focus() {
-                    if self.name_input.trim().is_empty() {
-                        self.config.device_name.clear();
-                        self.name_error = false;
-                    } else {
-                        match validate_device_name(&self.name_input) {
-                            Ok(n) => {
-                                self.config.device_name = n;
-                                self.name_error = false;
+        egui::Grid::new("general")
+            .num_columns(2)
+            .spacing([16.0, 10.0])
+            .show(ui, |ui| {
+                ui.label(l.tr(Key::SetDeviceName));
+                ui.vertical(|ui| {
+                    let r = ui.add(egui::TextEdit::singleline(&mut self.name_input).char_limit(63));
+                    // Enforce the 63-byte UTF-8 limit (§4.1).
+                    while self.name_input.len() > 63 {
+                        self.name_input.pop();
+                    }
+                    if r.lost_focus() {
+                        if self.name_input.trim().is_empty() {
+                            self.config.device_name.clear();
+                            self.name_error = false;
+                        } else {
+                            match validate_device_name(&self.name_input) {
+                                Ok(n) => {
+                                    self.config.device_name = n;
+                                    self.name_error = false;
+                                }
+                                Err(_) => self.name_error = true,
                             }
-                            Err(_) => self.name_error = true,
                         }
                     }
-                }
-                if self.name_error {
-                    ui.colored_label(ui.visuals().error_fg_color, l.tr(Key::SetDeviceNameInvalid));
-                }
-            });
-            ui.end_row();
-
-            ui.label(l.tr(Key::SetLanguage));
-            egui::ComboBox::from_id_salt("lang")
-                .selected_text(match self.config.language {
-                    LangPref::System => l.tr(Key::SetLangSystem),
-                    LangPref::ZhCn => "简体中文",
-                    LangPref::EnUs => "English",
-                })
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.config.language, LangPref::System, l.tr(Key::SetLangSystem));
-                    ui.selectable_value(&mut self.config.language, LangPref::ZhCn, "简体中文");
-                    ui.selectable_value(&mut self.config.language, LangPref::EnUs, "English");
+                    if self.name_error {
+                        ui.colored_label(
+                            ui.visuals().error_fg_color,
+                            l.tr(Key::SetDeviceNameInvalid),
+                        );
+                    }
                 });
-            ui.end_row();
+                ui.end_row();
 
-            ui.label(l.tr(Key::SetAutostart));
-            ui.checkbox(&mut self.config.autostart, "");
-            ui.end_row();
-        });
+                ui.label(l.tr(Key::SetLanguage));
+                egui::ComboBox::from_id_salt("lang")
+                    .selected_text(match self.config.language {
+                        LangPref::System => l.tr(Key::SetLangSystem),
+                        LangPref::ZhCn => "简体中文",
+                        LangPref::EnUs => "English",
+                    })
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(
+                            &mut self.config.language,
+                            LangPref::System,
+                            l.tr(Key::SetLangSystem),
+                        );
+                        ui.selectable_value(&mut self.config.language, LangPref::ZhCn, "简体中文");
+                        ui.selectable_value(&mut self.config.language, LangPref::EnUs, "English");
+                    });
+                ui.end_row();
+
+                ui.label(l.tr(Key::SetAutostart));
+                ui.checkbox(&mut self.config.autostart, "");
+                ui.end_row();
+            });
     }
 
     fn ui_security(&mut self, ui: &mut egui::Ui, l: Lang) {
@@ -232,7 +249,10 @@ impl SettingsApp {
         if ui.checkbox(&mut allow, l.tr(Key::SetAllowPublic)).changed() {
             if allow {
                 self.confirm_public = true;
-            } else if self.call(Request::AllowPublicNetwork { allow: false }).is_some() {
+            } else if self
+                .call(Request::AllowPublicNetwork { allow: false })
+                .is_some()
+            {
                 self.refresh();
             }
         }
@@ -251,74 +271,118 @@ impl SettingsApp {
             });
         }
         if let Some(id) = remove {
-            if let Some(Response::TrustedDevices { devices }) = self.call(Request::RemoveTrustedDevice { pairing_id: id }) {
+            if let Some(Response::TrustedDevices { devices }) =
+                self.call(Request::RemoveTrustedDevice { pairing_id: id })
+            {
                 self.trusted = devices;
             }
         }
     }
 
     fn ui_video(&mut self, ui: &mut egui::Ui, l: Lang) {
-        let gpus = self.gpus.clone().unwrap_or(GpuList { gpus: vec![], hevc_extension: false, cpu_only: true });
-        let hevc_possible = !gpus.cpu_only && gpus.hevc_extension && gpus.gpus.iter().any(|g| g.hevc);
-        egui::Grid::new("video").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
-            ui.label(l.tr(Key::SetQuality));
-            egui::ComboBox::from_id_salt("quality")
-                .selected_text(quality_label(self.config.quality, l))
-                .show_ui(ui, |ui| {
-                    for q in [QualityCap::Auto, QualityCap::P1080, QualityCap::P1440, QualityCap::P2160] {
-                        let enabled = hevc_possible || matches!(q, QualityCap::Auto | QualityCap::P1080);
-                        ui.add_enabled_ui(enabled, |ui| {
-                            ui.selectable_value(&mut self.config.quality, q, quality_label(q, l));
-                        });
-                    }
-                });
-            ui.end_row();
-
-            ui.label(l.tr(Key::SetFps));
-            ui.horizontal(|ui| {
-                ui.radio_value(&mut self.config.fps, 60, "60");
-                ui.radio_value(&mut self.config.fps, 30, "30");
-            });
-            ui.end_row();
-
-            ui.label(l.tr(Key::SetCodec));
-            ui.horizontal(|ui| {
-                ui.radio_value(&mut self.config.codec, CodecPref::Auto, l.tr(Key::SetAuto));
-                ui.radio_value(&mut self.config.codec, CodecPref::H264Only, l.tr(Key::SetCodecH264Only));
-            });
-            ui.end_row();
-
-            ui.label(l.tr(Key::SetDecodeGpu));
-            let current = match &self.config.decode_gpu {
-                DecodeGpu::Auto => l.tr(Key::SetAuto).to_owned(),
-                DecodeGpu::Specific(id) => gpus
-                    .gpus
-                    .iter()
-                    .find(|g| g.id == *id)
-                    .map(|g| g.name.clone())
-                    .unwrap_or_else(|| format!("{:04X}:{:04X}", id.vendor_id, id.device_id)),
-            };
-            ui.add_enabled_ui(!gpus.cpu_only, |ui| {
-                egui::ComboBox::from_id_salt("gpu")
-                    .selected_text(if gpus.cpu_only { l.tr(Key::SetCpuDecode).to_owned() } else { current })
-                    .width(320.0)
+        let gpus = self.gpus.clone().unwrap_or(GpuList {
+            gpus: vec![],
+            hevc_extension: false,
+            cpu_only: true,
+        });
+        let hevc_possible =
+            !gpus.cpu_only && gpus.hevc_extension && gpus.gpus.iter().any(|g| g.hevc);
+        egui::Grid::new("video")
+            .num_columns(2)
+            .spacing([16.0, 10.0])
+            .show(ui, |ui| {
+                ui.label(l.tr(Key::SetQuality));
+                egui::ComboBox::from_id_salt("quality")
+                    .selected_text(quality_label(self.config.quality, l))
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.config.decode_gpu, DecodeGpu::Auto, l.tr(Key::SetAuto));
-                        for g in &gpus.gpus {
-                            let caps = format!(
-                                "{} — H.264 {} / H.265 {}{}",
-                                g.name,
-                                if g.h264 { "✓" } else { "✗" },
-                                if g.hevc { "✓" } else { "✗" },
-                                if g.hevc && g.hevc_max.0 >= 3840 { " 4K" } else { "" }
-                            );
-                            ui.selectable_value(&mut self.config.decode_gpu, DecodeGpu::Specific(g.id), caps);
+                        for q in [
+                            QualityCap::Auto,
+                            QualityCap::P1080,
+                            QualityCap::P1440,
+                            QualityCap::P2160,
+                        ] {
+                            let enabled =
+                                hevc_possible || matches!(q, QualityCap::Auto | QualityCap::P1080);
+                            ui.add_enabled_ui(enabled, |ui| {
+                                ui.selectable_value(
+                                    &mut self.config.quality,
+                                    q,
+                                    quality_label(q, l),
+                                );
+                            });
                         }
                     });
+                ui.end_row();
+
+                ui.label(l.tr(Key::SetFps));
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut self.config.fps, 60, "60");
+                    ui.radio_value(&mut self.config.fps, 30, "30");
+                });
+                ui.end_row();
+
+                ui.label(l.tr(Key::SetCodec));
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut self.config.codec, CodecPref::Auto, l.tr(Key::SetAuto));
+                    ui.radio_value(
+                        &mut self.config.codec,
+                        CodecPref::H264Only,
+                        l.tr(Key::SetCodecH264Only),
+                    );
+                });
+                ui.end_row();
+
+                ui.label(l.tr(Key::SetDecodeGpu));
+                let current = match &self.config.decode_gpu {
+                    DecodeGpu::Auto => l.tr(Key::SetAuto).to_owned(),
+                    DecodeGpu::Specific(id) => gpus
+                        .gpus
+                        .iter()
+                        .find(|g| g.id == *id)
+                        .map(|g| g.name.clone())
+                        .unwrap_or_else(|| format!("{:04X}:{:04X}", id.vendor_id, id.device_id)),
+                };
+                ui.add_enabled_ui(!gpus.cpu_only, |ui| {
+                    egui::ComboBox::from_id_salt("gpu")
+                        .selected_text(if gpus.cpu_only {
+                            l.tr(Key::SetCpuDecode).to_owned()
+                        } else {
+                            current
+                        })
+                        .width(320.0)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(
+                                &mut self.config.decode_gpu,
+                                DecodeGpu::Auto,
+                                l.tr(Key::SetAuto),
+                            );
+                            for g in &gpus.gpus {
+                                let caps = format!(
+                                    "{} — H.264 {} / H.265 {}{}",
+                                    g.name,
+                                    if g.h264 { "✓" } else { "✗" },
+                                    if g.hevc { "✓" } else { "✗" },
+                                    if g.hevc && g.hevc_max.0 >= 3840 {
+                                        " 4K"
+                                    } else {
+                                        ""
+                                    }
+                                );
+                                ui.selectable_value(
+                                    &mut self.config.decode_gpu,
+                                    DecodeGpu::Specific(g.id),
+                                    caps,
+                                );
+                            }
+                        });
+                });
+                ui.end_row();
             });
-            ui.end_row();
-        });
-        ui.label(egui::RichText::new(l.tr(Key::SetDecodeGpuNote)).small().weak());
+        ui.label(
+            egui::RichText::new(l.tr(Key::SetDecodeGpuNote))
+                .small()
+                .weak(),
+        );
         ui.separator();
         ui.label(l.tr(Key::SetHwCaps));
         for g in &gpus.gpus {
@@ -327,7 +391,11 @@ impl SettingsApp {
                 g.name,
                 g.h264_max.0,
                 g.h264_max.1,
-                if g.hevc { format!("{}x{}", g.hevc_max.0, g.hevc_max.1) } else { "—".into() }
+                if g.hevc {
+                    format!("{}x{}", g.hevc_max.0, g.hevc_max.1)
+                } else {
+                    "—".into()
+                }
             ));
         }
         if !gpus.hevc_extension {
@@ -336,64 +404,101 @@ impl SettingsApp {
     }
 
     fn ui_audio(&mut self, ui: &mut egui::Ui, l: Lang) {
-        egui::Grid::new("audio").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
-            ui.label(l.tr(Key::SetAudioDevice));
-            let current = match &self.config.audio_output {
-                AudioOutput::FollowSystem => l.tr(Key::TrayFollowSystem).to_owned(),
-                AudioOutput::Device(id) => {
-                    self.audio.iter().find(|d| &d.id == id).map(|d| d.name.clone()).unwrap_or_else(|| id.clone())
-                }
-            };
-            egui::ComboBox::from_id_salt("audio").selected_text(current).width(320.0).show_ui(ui, |ui| {
-                ui.selectable_value(&mut self.config.audio_output, AudioOutput::FollowSystem, l.tr(Key::TrayFollowSystem));
-                for d in &self.audio {
-                    ui.selectable_value(&mut self.config.audio_output, AudioOutput::Device(d.id.clone()), &d.name);
-                }
-            });
-            ui.end_row();
+        egui::Grid::new("audio")
+            .num_columns(2)
+            .spacing([16.0, 10.0])
+            .show(ui, |ui| {
+                ui.label(l.tr(Key::SetAudioDevice));
+                let current = match &self.config.audio_output {
+                    AudioOutput::FollowSystem => l.tr(Key::TrayFollowSystem).to_owned(),
+                    AudioOutput::Device(id) => self
+                        .audio
+                        .iter()
+                        .find(|d| &d.id == id)
+                        .map(|d| d.name.clone())
+                        .unwrap_or_else(|| id.clone()),
+                };
+                egui::ComboBox::from_id_salt("audio")
+                    .selected_text(current)
+                    .width(320.0)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(
+                            &mut self.config.audio_output,
+                            AudioOutput::FollowSystem,
+                            l.tr(Key::TrayFollowSystem),
+                        );
+                        for d in &self.audio {
+                            ui.selectable_value(
+                                &mut self.config.audio_output,
+                                AudioOutput::Device(d.id.clone()),
+                                &d.name,
+                            );
+                        }
+                    });
+                ui.end_row();
 
-            ui.label(l.tr(Key::SetLatency));
-            ui.horizontal(|ui| {
-                ui.radio_value(&mut self.config.latency, LatencyMode::Low, l.tr(Key::SetLatencyLow));
-                ui.radio_value(&mut self.config.latency, LatencyMode::SyncFirst, l.tr(Key::SetLatencySync));
+                ui.label(l.tr(Key::SetLatency));
+                ui.horizontal(|ui| {
+                    ui.radio_value(
+                        &mut self.config.latency,
+                        LatencyMode::Low,
+                        l.tr(Key::SetLatencyLow),
+                    );
+                    ui.radio_value(
+                        &mut self.config.latency,
+                        LatencyMode::SyncFirst,
+                        l.tr(Key::SetLatencySync),
+                    );
+                });
+                ui.end_row();
             });
-            ui.end_row();
-        });
     }
 
     fn ui_window(&mut self, ui: &mut egui::Ui, l: Lang) {
-        ui.checkbox(&mut self.config.auto_fullscreen, l.tr(Key::SetAutoFullscreen));
+        ui.checkbox(
+            &mut self.config.auto_fullscreen,
+            l.tr(Key::SetAutoFullscreen),
+        );
         ui.checkbox(&mut self.config.always_on_top, l.tr(Key::SetOnTop));
     }
 
     fn ui_about(&mut self, ui: &mut egui::Ui, l: Lang) {
-        let Some(st) = self.status.clone() else { return };
-        egui::Grid::new("about").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
-            ui.label(l.tr(Key::SetVersion));
-            ui.label(&st.version);
-            ui.end_row();
-            ui.label(l.tr(Key::SetInstallKind));
-            ui.label(l.tr(match st.install_kind {
-                InstallKind::Installed => Key::SetInstalled,
-                InstallKind::Portable => Key::SetPortable,
-            }));
-            ui.end_row();
-            ui.label(l.tr(Key::SetPorts));
-            let p = st.ports;
-            ui.label(format!(
-                "TCP {} / {} / {}, UDP {} / {} / {}",
-                p.control, p.video, p.event, p.timing, p.audio_data, p.audio_control
-            ));
-            ui.end_row();
-            ui.label(l.tr(Key::SetFirewall));
-            ui.horizontal(|ui| {
-                ui.label(l.tr(if st.firewall_ok { Key::SetFirewallOk } else { Key::SetFirewallMissing }));
-                if !st.firewall_ok && ui.button(l.tr(Key::SetFix)).clicked() {
-                    self.call(Request::FixFirewall);
-                }
+        let Some(st) = self.status.clone() else {
+            return;
+        };
+        egui::Grid::new("about")
+            .num_columns(2)
+            .spacing([16.0, 8.0])
+            .show(ui, |ui| {
+                ui.label(l.tr(Key::SetVersion));
+                ui.label(&st.version);
+                ui.end_row();
+                ui.label(l.tr(Key::SetInstallKind));
+                ui.label(l.tr(match st.install_kind {
+                    InstallKind::Installed => Key::SetInstalled,
+                    InstallKind::Portable => Key::SetPortable,
+                }));
+                ui.end_row();
+                ui.label(l.tr(Key::SetPorts));
+                let p = st.ports;
+                ui.label(format!(
+                    "TCP {} / {} / {}, UDP {} / {} / {}",
+                    p.control, p.video, p.event, p.timing, p.audio_data, p.audio_control
+                ));
+                ui.end_row();
+                ui.label(l.tr(Key::SetFirewall));
+                ui.horizontal(|ui| {
+                    ui.label(l.tr(if st.firewall_ok {
+                        Key::SetFirewallOk
+                    } else {
+                        Key::SetFirewallMissing
+                    }));
+                    if !st.firewall_ok && ui.button(l.tr(Key::SetFix)).clicked() {
+                        self.call(Request::FixFirewall);
+                    }
+                });
+                ui.end_row();
             });
-            ui.end_row();
-        });
         if ui.button(l.tr(Key::SetOpenLogs)).clicked() {
             open_path(&st.log_dir);
         }
@@ -426,7 +531,9 @@ impl eframe::App for SettingsApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.drain_events();
         let l = self.lang();
-        ctx.send_viewport_cmd(egui::ViewportCommand::Title(l.tr(Key::SettingsTitle).into()));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(
+            l.tr(Key::SettingsTitle).into(),
+        ));
 
         if let Conn::Failed(key) = &self.conn {
             let key = *key;
@@ -437,7 +544,10 @@ impl eframe::App for SettingsApp {
         }
 
         // Public network banner (§4.2).
-        let public = self.status.as_ref().map_or(false, |s| s.network == NetworkCategory::Public)
+        let public = self
+            .status
+            .as_ref()
+            .map_or(false, |s| s.network == NetworkCategory::Public)
             && !self.config.allow_public_network;
         if public {
             egui::TopBottomPanel::top("banner").show(ctx, |ui| {
@@ -453,18 +563,21 @@ impl eframe::App for SettingsApp {
             });
         }
 
-        egui::SidePanel::left("tabs").resizable(false).exact_width(120.0).show(ctx, |ui| {
-            for (t, k) in [
-                (Tab::General, Key::TabGeneral),
-                (Tab::Security, Key::TabSecurity),
-                (Tab::Video, Key::TabVideo),
-                (Tab::Audio, Key::TabAudio),
-                (Tab::Window, Key::TabWindow),
-                (Tab::About, Key::TabAbout),
-            ] {
-                ui.selectable_value(&mut self.tab, t, l.tr(k));
-            }
-        });
+        egui::SidePanel::left("tabs")
+            .resizable(false)
+            .exact_width(120.0)
+            .show(ctx, |ui| {
+                for (t, k) in [
+                    (Tab::General, Key::TabGeneral),
+                    (Tab::Security, Key::TabSecurity),
+                    (Tab::Video, Key::TabVideo),
+                    (Tab::Audio, Key::TabAudio),
+                    (Tab::Window, Key::TabWindow),
+                    (Tab::About, Key::TabAbout),
+                ] {
+                    ui.selectable_value(&mut self.tab, t, l.tr(k));
+                }
+            });
 
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| match self.tab {
@@ -482,20 +595,26 @@ impl eframe::App for SettingsApp {
         });
 
         if self.confirm_public {
-            egui::Window::new(l.tr(Key::SetAllowPublic)).collapsible(false).resizable(false).show(ctx, |ui| {
-                ui.label(l.tr(Key::SetPublicConfirm));
-                ui.horizontal(|ui| {
-                    if ui.button(l.tr(Key::Yes)).clicked() {
-                        self.confirm_public = false;
-                        if self.call(Request::AllowPublicNetwork { allow: true }).is_some() {
-                            self.refresh();
+            egui::Window::new(l.tr(Key::SetAllowPublic))
+                .collapsible(false)
+                .resizable(false)
+                .show(ctx, |ui| {
+                    ui.label(l.tr(Key::SetPublicConfirm));
+                    ui.horizontal(|ui| {
+                        if ui.button(l.tr(Key::Yes)).clicked() {
+                            self.confirm_public = false;
+                            if self
+                                .call(Request::AllowPublicNetwork { allow: true })
+                                .is_some()
+                            {
+                                self.refresh();
+                            }
                         }
-                    }
-                    if ui.button(l.tr(Key::No)).clicked() {
-                        self.confirm_public = false;
-                    }
+                        if ui.button(l.tr(Key::No)).clicked() {
+                            self.confirm_public = false;
+                        }
+                    });
                 });
-            });
         }
 
         self.push_config();

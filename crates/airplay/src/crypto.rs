@@ -40,7 +40,9 @@ pub struct VideoCipher {
 impl VideoCipher {
     pub fn new(session_key: &[u8; 16], stream_connection_id: u64) -> Self {
         let (key, iv) = video_key_iv(session_key, stream_connection_id);
-        VideoCipher { ctr: Aes128Ctr::new(&key.into(), &iv.into()) }
+        VideoCipher {
+            ctr: Aes128Ctr::new(&key.into(), &iv.into()),
+        }
     }
 
     /// Decrypt in place; keystream position carries over between calls.

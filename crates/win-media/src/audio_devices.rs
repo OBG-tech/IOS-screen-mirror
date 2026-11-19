@@ -65,7 +65,11 @@ pub fn list() -> Result<Vec<AudioDeviceInfo>> {
         for i in 0..coll.GetCount()? {
             let d = coll.Item(i)?;
             let id = device_id(&d)?;
-            out.push(AudioDeviceInfo { is_default: default_id.as_deref() == Some(id.as_str()), name: friendly_name(&d), id });
+            out.push(AudioDeviceInfo {
+                is_default: default_id.as_deref() == Some(id.as_str()),
+                name: friendly_name(&d),
+                id,
+            });
         }
     }
     Ok(out)
@@ -98,13 +102,22 @@ impl IMMNotificationClient_Impl for Notifier_Impl {
         let _ = self.tx.try_send(DeviceEvent::Removed(pcwstr(id)));
         Ok(())
     }
-    fn OnDefaultDeviceChanged(&self, flow: EDataFlow, role: ERole, _id: &PCWSTR) -> windows::core::Result<()> {
+    fn OnDefaultDeviceChanged(
+        &self,
+        flow: EDataFlow,
+        role: ERole,
+        _id: &PCWSTR,
+    ) -> windows::core::Result<()> {
         if flow == eRender && role == eMultimedia {
             let _ = self.tx.try_send(DeviceEvent::DefaultChanged);
         }
         Ok(())
     }
-    fn OnPropertyValueChanged(&self, _id: &PCWSTR, _key: &PROPERTYKEY) -> windows::core::Result<()> {
+    fn OnPropertyValueChanged(
+        &self,
+        _id: &PCWSTR,
+        _key: &PROPERTYKEY,
+    ) -> windows::core::Result<()> {
         Ok(())
     }
 }
@@ -129,7 +142,9 @@ impl DeviceWatcher {
 impl Drop for DeviceWatcher {
     fn drop(&mut self) {
         unsafe {
-            let _ = self.enumerator.UnregisterEndpointNotificationCallback(&self.client);
+            let _ = self
+                .enumerator
+                .UnregisterEndpointNotificationCallback(&self.client);
         }
     }
 }

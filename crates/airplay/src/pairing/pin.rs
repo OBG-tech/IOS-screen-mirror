@@ -47,7 +47,9 @@ pub struct PinPairing {
 
 fn plist_bytes(d: Dictionary) -> Vec<u8> {
     let mut out = Vec::new();
-    Value::Dictionary(d).to_writer_binary(&mut out).expect("vec write");
+    Value::Dictionary(d)
+        .to_writer_binary(&mut out)
+        .expect("vec write");
     out
 }
 
@@ -70,7 +72,11 @@ fn aes_params(key: &[u8; 40]) -> ([u8; 16], [u8; 16]) {
 
 impl PinPairing {
     pub fn new(pin: String) -> Self {
-        PinPairing { pin, created: Instant::now(), stage: Stage::Idle }
+        PinPairing {
+            pin,
+            created: Instant::now(),
+            stage: Stage::Idle,
+        }
     }
 
     pub fn pin(&self) -> &str {
@@ -91,14 +97,19 @@ impl PinPairing {
         if self.expired() {
             return Err(PairingError::OutOfOrder);
         }
-        let v = Value::from_reader(std::io::Cursor::new(body)).map_err(|_| PairingError::Malformed)?;
+        let v =
+            Value::from_reader(std::io::Cursor::new(body)).map_err(|_| PairingError::Malformed)?;
         let d = v.as_dictionary().ok_or(PairingError::Malformed)?;
 
         if let Some(method) = d.get("method").and_then(|v| v.as_string()) {
             if method != "pin" {
                 return Err(PairingError::Malformed);
             }
-            let user = d.get("user").and_then(|v| v.as_string()).ok_or(PairingError::Malformed)?.to_owned();
+            let user = d
+                .get("user")
+                .and_then(|v| v.as_string())
+                .ok_or(PairingError::Malformed)?
+                .to_owned();
             let srv = SrpServer::new(user.as_bytes(), self.pin.as_bytes());
             let mut r = Dictionary::new();
             r.insert("pk".into(), Value::Data(srv.public_key()));
@@ -108,18 +119,24 @@ impl PinPairing {
         }
 
         if let (Some(a), Some(m1)) = (get_data(d, "pk"), get_data(d, "proof")) {
-            let Stage::SentChallenge { srv, user } = std::mem::replace(&mut self.stage, Stage::Idle) else {
+            let Stage::SentChallenge { srv, user } =
+                std::mem::replace(&mut self.stage, Stage::Idle)
+            else {
                 return Err(PairingError::OutOfOrder);
             };
             let sess = srv.verify(a, m1).ok_or(PairingError::WrongPin)?;
             let mut r = Dictionary::new();
             r.insert("proof".into(), Value::Data(sess.server_proof.to_vec()));
-            self.stage = Stage::Proven { key: sess.key, user };
+            self.stage = Stage::Proven {
+                key: sess.key,
+                user,
+            };
             return Ok((plist_bytes(r), None));
         }
 
         if let (Some(epk), Some(tag)) = (get_data(d, "epk"), get_data(d, "authTag")) {
-            let Stage::Proven { key, user } = std::mem::replace(&mut self.stage, Stage::Idle) else {
+            let Stage::Proven { key, user } = std::mem::replace(&mut self.stage, Stage::Idle)
+            else {
                 return Err(PairingError::OutOfOrder);
             };
             if epk.len() != 32 || tag.len() != 16 {
@@ -130,8 +147,13 @@ impl PinPairing {
             iv[15] = iv[15].wrapping_add(1);
             let mut client_pk = [0u8; 32];
             client_pk.copy_from_slice(epk);
-            gcm.decrypt_in_place_detached(Nonce::<U16>::from_slice(&iv), b"", &mut client_pk, Tag::from_slice(tag))
-                .map_err(|_| PairingError::BadSignature)?;
+            gcm.decrypt_in_place_detached(
+                Nonce::<U16>::from_slice(&iv),
+                b"",
+                &mut client_pk,
+                Tag::from_slice(tag),
+            )
+            .map_err(|_| PairingError::BadSignature)?;
 
             iv[15] = iv[15].wrapping_add(1);
             let mut our_pk = identity.public_key();
@@ -141,7 +163,13 @@ impl PinPairing {
             let mut r = Dictionary::new();
             r.insert("epk".into(), Value::Data(our_pk.to_vec()));
             r.insert("authTag".into(), Value::Data(our_tag.to_vec()));
-            return Ok((plist_bytes(r), Some(PairedDevice { pairing_id: user, public_key: client_pk })));
+            return Ok((
+                plist_bytes(r),
+                Some(PairedDevice {
+                    pairing_id: user,
+                    public_key: client_pk,
+                }),
+            ));
         }
 
         Err(PairingError::Malformed)
@@ -159,8 +187,11 @@ pub const LOCKOUT: Duration = Duration::from_secs(60);
 
 impl PinLimiter {
     pub fn is_locked(&mut self, key: &str) -> bool {
-        self.entries.retain(|(_, _, until)| until.map_or(true, |t| t > Instant::now()));
-        self.entries.iter().any(|(k, _, until)| k == key && until.is_some())
+        self.entries
+            .retain(|(_, _, until)| until.map_or(true, |t| t > Instant::now()));
+        self.entries
+            .iter()
+            .any(|(k, _, until)| k == key && until.is_some())
     }
 
     pub fn record_failure(&mut self, key: &str) {
@@ -194,7 +225,10 @@ mod tests {
     }
 
     fn parse(b: &[u8]) -> Dictionary {
-        Value::from_reader(std::io::Cursor::new(b)).unwrap().into_dictionary().unwrap()
+        Value::from_reader(std::io::Cursor::new(b))
+            .unwrap()
+            .into_dictionary()
+            .unwrap()
     }
 
     #[test]
@@ -202,22 +236,55 @@ mod tests {
         let server = DeviceIdentity::generate();
         let mut p = PinPairing::new("4321".into());
         let (r1, _) = p
-            .handle(&server, &dict(vec![("method", Value::String("pin".into())), ("user", Value::String("dev-1".into()))]))
+            .handle(
+                &server,
+                &dict(vec![
+                    ("method", Value::String("pin".into())),
+                    ("user", Value::String("dev-1".into())),
+                ]),
+            )
             .unwrap();
         let r1 = parse(&r1);
-        let (a, m1, key) = client::respond(b"dev-1", b"4321", get_data(&r1, "salt").unwrap(), get_data(&r1, "pk").unwrap());
-        let (r2, _) = p.handle(&server, &dict(vec![("pk", Value::Data(a)), ("proof", Value::Data(m1.to_vec()))])).unwrap();
+        let (a, m1, key) = client::respond(
+            b"dev-1",
+            b"4321",
+            get_data(&r1, "salt").unwrap(),
+            get_data(&r1, "pk").unwrap(),
+        );
+        let (r2, _) = p
+            .handle(
+                &server,
+                &dict(vec![
+                    ("pk", Value::Data(a)),
+                    ("proof", Value::Data(m1.to_vec())),
+                ]),
+            )
+            .unwrap();
         assert!(get_data(&parse(&r2), "proof").is_some());
 
         let (aes_key, mut iv) = aes_params(&key);
         let gcm = Aes128Gcm16::new(&aes_key.into());
         iv[15] += 1;
         let mut client_pk = [9u8; 32];
-        let tag = gcm.encrypt_in_place_detached(Nonce::<U16>::from_slice(&iv), b"", &mut client_pk).unwrap();
-        let (_, paired) = p
-            .handle(&server, &dict(vec![("epk", Value::Data(client_pk.to_vec())), ("authTag", Value::Data(tag.to_vec()))]))
+        let tag = gcm
+            .encrypt_in_place_detached(Nonce::<U16>::from_slice(&iv), b"", &mut client_pk)
             .unwrap();
-        assert_eq!(paired.unwrap(), PairedDevice { pairing_id: "dev-1".into(), public_key: [9u8; 32] });
+        let (_, paired) = p
+            .handle(
+                &server,
+                &dict(vec![
+                    ("epk", Value::Data(client_pk.to_vec())),
+                    ("authTag", Value::Data(tag.to_vec())),
+                ]),
+            )
+            .unwrap();
+        assert_eq!(
+            paired.unwrap(),
+            PairedDevice {
+                pairing_id: "dev-1".into(),
+                public_key: [9u8; 32]
+            }
+        );
     }
 
     #[test]
@@ -225,12 +292,30 @@ mod tests {
         let server = DeviceIdentity::generate();
         let mut p = PinPairing::new("1111".into());
         let (r1, _) = p
-            .handle(&server, &dict(vec![("method", Value::String("pin".into())), ("user", Value::String("u".into()))]))
+            .handle(
+                &server,
+                &dict(vec![
+                    ("method", Value::String("pin".into())),
+                    ("user", Value::String("u".into())),
+                ]),
+            )
             .unwrap();
         let r1 = parse(&r1);
-        let (a, m1, _) = client::respond(b"u", b"2222", get_data(&r1, "salt").unwrap(), get_data(&r1, "pk").unwrap());
+        let (a, m1, _) = client::respond(
+            b"u",
+            b"2222",
+            get_data(&r1, "salt").unwrap(),
+            get_data(&r1, "pk").unwrap(),
+        );
         assert_eq!(
-            p.handle(&server, &dict(vec![("pk", Value::Data(a)), ("proof", Value::Data(m1.to_vec()))])).unwrap_err(),
+            p.handle(
+                &server,
+                &dict(vec![
+                    ("pk", Value::Data(a)),
+                    ("proof", Value::Data(m1.to_vec()))
+                ])
+            )
+            .unwrap_err(),
             PairingError::WrongPin
         );
     }

@@ -26,21 +26,32 @@ pub fn pipe_name(user_sid: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Request {
-    Hello { protocol_version: u32, app_version: String },
+    Hello {
+        protocol_version: u32,
+        app_version: String,
+    },
     /// Turn this connection into a push-only `status_changed` stream.
     Subscribe,
     GetConfig,
-    SetConfig { config: Config },
+    SetConfig {
+        config: Config,
+    },
     ListAudioDevices,
     ListGpus,
     GetStatus,
     TrustedDevices,
-    RemoveTrustedDevice { pairing_id: String },
+    RemoveTrustedDevice {
+        pairing_id: String,
+    },
     FixFirewall,
     /// Confirmed "use on Public network anyway" (§4.2).
-    AllowPublicNetwork { allow: bool },
+    AllowPublicNetwork {
+        allow: bool,
+    },
     /// Portable "remove system changes" (§15.10).
-    Cleanup { purge: bool },
+    Cleanup {
+        purge: bool,
+    },
     Shutdown,
 }
 
@@ -48,16 +59,33 @@ pub enum Request {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Response {
-    HelloOk { app_version: String },
-    Config { config: Config },
-    AudioDevices { devices: Vec<AudioDeviceInfo> },
-    Gpus { list: GpuList },
-    Status { status: Status },
-    TrustedDevices { devices: Vec<TrustedDevice> },
+    HelloOk {
+        app_version: String,
+    },
+    Config {
+        config: Config,
+    },
+    AudioDevices {
+        devices: Vec<AudioDeviceInfo>,
+    },
+    Gpus {
+        list: GpuList,
+    },
+    Status {
+        status: Status,
+    },
+    TrustedDevices {
+        devices: Vec<TrustedDevice>,
+    },
     Ok,
-    Error { code: ErrorCode, message: String },
+    Error {
+        code: ErrorCode,
+        message: String,
+    },
     /// Unsolicited push.
-    StatusChanged { status: Status },
+    StatusChanged {
+        status: Status,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,7 +100,10 @@ pub enum ErrorCode {
 pub fn write_message<W: Write, T: Serialize>(w: &mut W, msg: &T) -> io::Result<()> {
     let body = serde_json::to_vec(msg).map_err(io::Error::other)?;
     if body.len() > MAX_MESSAGE {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "ipc message too large"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "ipc message too large",
+        ));
     }
     let mut frame = Vec::with_capacity(4 + body.len());
     frame.extend_from_slice(&(body.len() as u32).to_le_bytes());
@@ -86,7 +117,10 @@ pub fn read_message<R: Read, T: DeserializeOwned>(r: &mut R) -> io::Result<T> {
     r.read_exact(&mut len)?;
     let len = u32::from_le_bytes(len) as usize;
     if len > MAX_MESSAGE {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "ipc message too large"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "ipc message too large",
+        ));
     }
     let mut body = vec![0u8; len];
     r.read_exact(&mut body)?;
@@ -100,12 +134,18 @@ mod tests {
     #[test]
     fn frame_roundtrip() {
         let mut buf = Vec::new();
-        let req = Request::Hello { protocol_version: PROTOCOL_VERSION, app_version: "0.0.1".into() };
+        let req = Request::Hello {
+            protocol_version: PROTOCOL_VERSION,
+            app_version: "0.0.1".into(),
+        };
         write_message(&mut buf, &req).unwrap();
         write_message(&mut buf, &Request::GetStatus).unwrap();
         let mut r = &buf[..];
         assert_eq!(read_message::<_, Request>(&mut r).unwrap(), req);
-        assert_eq!(read_message::<_, Request>(&mut r).unwrap(), Request::GetStatus);
+        assert_eq!(
+            read_message::<_, Request>(&mut r).unwrap(),
+            Request::GetStatus
+        );
     }
 
     #[test]
