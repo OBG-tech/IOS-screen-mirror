@@ -28,7 +28,7 @@
 
 ## 使用方法
 
-1. 运行 `ios-screen-mirror.exe`，程序会常驻在系统托盘。
+1. 运行 `ios-screen-mirror.exe`，程序会常驻在系统托盘，并自动打开设置窗口。开机自启时只驻留托盘，不弹出设置窗口。
 2. 首次运行时如果提示防火墙未放行，点击通知（或在设置「关于」页点「修复」），在 UAC 弹窗中确认。
 3. 在 iPhone / iPad 上打开「控制中心 → 屏幕镜像」，选择电脑的名称（默认为计算机名）。
 4. 如果电脑上弹出 PIN，在 iOS 上输入即可。
@@ -63,12 +63,13 @@ ios-screen-mirror.exe              主进程（常驻托盘）
 ├─ video-rx → video-decode → render     视频：解密 → Media Foundation 硬解 → D3D11 呈现
 └─ audio-rx → audio-decode → audio-render   音频：解密 → AAC-ELD 解码 → WASAPI 输出
 
-ios-screen-mirror.exe --settings   设置窗口（egui 子进程，按需启动，关闭即退出）
+ios-screen-mirror.exe --settings   设置窗口（egui 子进程，正常启动时自动打开、之后按需打开；
+                                   关闭即退出，主进程退出或崩溃时随之关闭）
 ```
 
 - 没有异步运行时，全部是阻塞 I/O + 专用线程，空闲时没有任何轮询。
 - 视频路径零拷贝：解码后的帧一直留在显存里，由硬件视频处理器缩放后直接 Present。
-- 设置窗口是独立进程，只通过命名管道读写配置；配置文件只由主进程写入。
+- 设置窗口是独立进程，只通过命名管道读写配置；配置文件只由主进程写入。它只在连上主进程后才创建窗口，管道断开即退出，不会留下孤立窗口。
 
 ### 模块划分
 
@@ -139,7 +140,8 @@ cargo check --workspace --target x86_64-pc-windows-msvc       # Windows 代码�
 
 | 参数 | 说明 |
 | --- | --- |
-| （无参数） | 正常启动，常驻托盘 |
+| （无参数） | 正常启动：常驻托盘，并自动打开设置窗口 |
+| `--tray` | 只驻留托盘，不打开设置窗口（开机自启使用） |
 | `--settings` | 设置窗口子进程（内部使用） |
 | `--firewall add [--public]` | 添加防火墙规则（需在管理员进程中运行） |
 | `--firewall remove` | 删除防火墙规则（需在管理员进程中运行） |
