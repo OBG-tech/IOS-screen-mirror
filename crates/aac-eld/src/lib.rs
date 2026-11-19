@@ -31,9 +31,23 @@ mod ffi {
 
     extern "C" {
         pub fn aacDecoder_Open(transport: c_int, layers: c_uint) -> Handle;
-        pub fn aacDecoder_ConfigRaw(h: Handle, conf: *mut *mut c_uchar, length: *const c_uint) -> c_int;
-        pub fn aacDecoder_Fill(h: Handle, buf: *mut *mut c_uchar, size: *const c_uint, valid: *mut c_uint) -> c_int;
-        pub fn aacDecoder_DecodeFrame(h: Handle, pcm: *mut i16, size: c_int, flags: c_uint) -> c_int;
+        pub fn aacDecoder_ConfigRaw(
+            h: Handle,
+            conf: *mut *mut c_uchar,
+            length: *const c_uint,
+        ) -> c_int;
+        pub fn aacDecoder_Fill(
+            h: Handle,
+            buf: *mut *mut c_uchar,
+            size: *const c_uint,
+            valid: *mut c_uint,
+        ) -> c_int;
+        pub fn aacDecoder_DecodeFrame(
+            h: Handle,
+            pcm: *mut i16,
+            size: c_int,
+            flags: c_uint,
+        ) -> c_int;
         pub fn aacDecoder_Close(h: Handle);
     }
 }

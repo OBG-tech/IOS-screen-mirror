@@ -15,7 +15,9 @@ const NTP_UNIX_OFFSET: u64 = 2_208_988_800;
 pub type NtpTime = u64;
 
 pub fn ntp_now() -> NtpTime {
-    let d = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let d = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
     to_ntp(d)
 }
 
@@ -52,7 +54,11 @@ pub fn parse_reply(b: &[u8]) -> Option<Reply> {
         return None;
     }
     let rd = |o: usize| u64::from_be_bytes(b[o..o + 8].try_into().unwrap());
-    Some(Reply { origin: rd(8), receive: rd(16), transmit: rd(24) })
+    Some(Reply {
+        origin: rd(8),
+        receive: rd(16),
+        transmit: rd(24),
+    })
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -62,17 +68,11 @@ struct Sample {
 }
 
 /// Clock offset estimator.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct ClockSync {
     window: [Option<Sample>; 8],
     pos: usize,
     offset: Option<i64>,
-}
-
-impl Default for ClockSync {
-    fn default() -> Self {
-        ClockSync { window: [None; 8], pos: 0, offset: None }
-    }
 }
 
 impl ClockSync {
@@ -89,7 +89,13 @@ impl ClockSync {
         let offset = (t2.wrapping_sub(t1) / 2).wrapping_add(t3.wrapping_sub(t4) / 2);
         self.window[self.pos] = Some(Sample { offset, rtt });
         self.pos = (self.pos + 1) % self.window.len();
-        let best = self.window.iter().flatten().min_by_key(|s| s.rtt).unwrap().offset;
+        let best = self
+            .window
+            .iter()
+            .flatten()
+            .min_by_key(|s| s.rtt)
+            .unwrap()
+            .offset;
         self.offset = Some(match self.offset {
             None => best,
             // EMA with alpha = 1/4
@@ -121,7 +127,11 @@ mod tests {
         let mut c = ClockSync::default();
         // iOS is 10 s ahead; symmetric 5 ms path.
         let t1 = secs(1000.0);
-        let r = Reply { origin: t1, receive: secs(1010.005), transmit: secs(1010.006) };
+        let r = Reply {
+            origin: t1,
+            receive: secs(1010.005),
+            transmit: secs(1010.006),
+        };
         c.on_reply(&r, secs(1000.011));
         let off = c.offset().unwrap();
         assert!((ntp_delta_nanos(off) - 10_000_000_000).abs() < 1_000_000);

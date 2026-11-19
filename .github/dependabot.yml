@@ -1,0 +1,23 @@
+# Weekly dependency updates (docs/ci-design.md §9.2).
+# The Rust toolchain itself is pinned in rust-toolchain.toml and bumped by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/*"]
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # windows / windows-core must move together.
+      windows:
+        patterns: ["windows", "windows-*"]
+      rustcrypto:
+        patterns: ["aes*", "ctr", "cbc", "sha1", "sha2", "ed25519-dalek", "x25519-dalek", "srp"]

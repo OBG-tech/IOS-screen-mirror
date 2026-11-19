@@ -1,0 +1,6 @@
+# Pinned third-party sources (ci-design §3 C3).
+# Format: <name> <git url> <tag> <commit sha the tag must resolve to>
+# Must match UXPLAY_REF / FDK_REF in scripts/fetch-third-party.{sh,ps1}.
+# When bumping a version, update both files in the same commit.
+playfair https://github.com/FDH2/UxPlay.git v1.73.7 df67c212a433cf6dda3676dd40c097900d24e645
+fdk-aac https://github.com/mstorsjo/fdk-aac.git v2.0.3 716f4394641d53f0d79c9ddac3fa93b03a49f278

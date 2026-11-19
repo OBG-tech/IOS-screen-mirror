@@ -201,7 +201,10 @@ pub struct TrustedDevices {
 
 impl Default for TrustedDevices {
     fn default() -> Self {
-        TrustedDevices { schema_version: TRUSTED_SCHEMA_VERSION, devices: Vec::new() }
+        TrustedDevices {
+            schema_version: TRUSTED_SCHEMA_VERSION,
+            devices: Vec::new(),
+        }
     }
 }
 
@@ -211,7 +214,11 @@ impl TrustedDevices {
     }
 
     pub fn upsert(&mut self, dev: TrustedDevice) {
-        match self.devices.iter_mut().find(|d| d.pairing_id == dev.pairing_id) {
+        match self
+            .devices
+            .iter_mut()
+            .find(|d| d.pairing_id == dev.pairing_id)
+        {
             Some(d) => *d = dev,
             None => self.devices.push(dev),
         }
@@ -246,7 +253,10 @@ mod tests {
         assert_eq!(validate_device_name(""), Err(NameError::Empty));
         assert_eq!(validate_device_name("a.b"), Err(NameError::InvalidChar));
         assert_eq!(validate_device_name("a@b"), Err(NameError::InvalidChar));
-        assert_eq!(validate_device_name(&"x".repeat(64)), Err(NameError::TooLong));
+        assert_eq!(
+            validate_device_name(&"x".repeat(64)),
+            Err(NameError::TooLong)
+        );
         // 21 CJK chars = 63 bytes
         assert!(validate_device_name(&"中".repeat(21)).is_ok());
         assert!(validate_device_name(&"中".repeat(22)).is_err());
@@ -261,9 +271,15 @@ mod tests {
 
     #[test]
     fn config_roundtrip() {
-        let mut c = Config::default();
-        c.decode_gpu = DecodeGpu::Specific(GpuId { vendor_id: 0x8086, device_id: 0x3e92, sub_sys_id: 1 });
-        c.audio_output = AudioOutput::Device("{0.0.0.00000000}.{abc}".into());
+        let c = Config {
+            decode_gpu: DecodeGpu::Specific(GpuId {
+                vendor_id: 0x8086,
+                device_id: 0x3e92,
+                sub_sys_id: 1,
+            }),
+            audio_output: AudioOutput::Device("{0.0.0.00000000}.{abc}".into()),
+            ..Config::default()
+        };
         let s = toml::to_string(&c).unwrap();
         let back: Config = toml::from_str(&s).unwrap();
         assert_eq!(c, back);

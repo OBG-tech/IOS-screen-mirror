@@ -46,7 +46,14 @@ impl PacketHeader {
         };
         let width = f32::from_le_bytes(h[56..60].try_into().unwrap());
         let height = f32::from_le_bytes(h[60..64].try_into().unwrap());
-        PacketHeader { payload_len, kind, option, ntp_timestamp, width, height }
+        PacketHeader {
+            payload_len,
+            kind,
+            option,
+            ntp_timestamp,
+            width,
+            height,
+        }
     }
 }
 
@@ -59,7 +66,11 @@ pub struct PacketReader<R> {
 
 impl<R: Read> PacketReader<R> {
     pub fn new(inner: R) -> Self {
-        PacketReader { inner, header: [0; HEADER_LEN], payload: Vec::with_capacity(512 * 1024) }
+        PacketReader {
+            inner,
+            header: [0; HEADER_LEN],
+            payload: Vec::with_capacity(512 * 1024),
+        }
     }
 
     /// Returns the header and a mutable view of the (still encrypted) payload.
@@ -67,7 +78,10 @@ impl<R: Read> PacketReader<R> {
         self.inner.read_exact(&mut self.header)?;
         let h = PacketHeader::parse(&self.header);
         if h.payload_len > MAX_PAYLOAD {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "mirror payload too large"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "mirror payload too large",
+            ));
         }
         self.payload.resize(h.payload_len, 0);
         self.inner.read_exact(&mut self.payload)?;
@@ -126,9 +140,16 @@ pub fn hevc_has_irap(annexb: &[u8]) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CodecParams {
     /// SPS/PPS lists from an avcC record.
-    H264 { sps: Vec<Vec<u8>>, pps: Vec<Vec<u8>> },
+    H264 {
+        sps: Vec<Vec<u8>>,
+        pps: Vec<Vec<u8>>,
+    },
     /// VPS/SPS/PPS from an hvcC record.
-    H265 { vps: Vec<Vec<u8>>, sps: Vec<Vec<u8>>, pps: Vec<Vec<u8>> },
+    H265 {
+        vps: Vec<Vec<u8>>,
+        sps: Vec<Vec<u8>>,
+        pps: Vec<Vec<u8>>,
+    },
 }
 
 impl CodecParams {
@@ -250,10 +271,21 @@ mod tests {
 
     #[test]
     fn avcc_parse() {
-        let rec = [1, 0x64, 0, 0x28, 0xFF, 0xE1, 0, 3, 0x67, 1, 2, 1, 0, 2, 0x68, 9];
+        let rec = [
+            1, 0x64, 0, 0x28, 0xFF, 0xE1, 0, 3, 0x67, 1, 2, 1, 0, 2, 0x68, 9,
+        ];
         let p = parse_codec_payload(&rec).unwrap();
-        assert_eq!(p, CodecParams::H264 { sps: vec![vec![0x67, 1, 2]], pps: vec![vec![0x68, 9]] });
-        assert_eq!(p.to_annexb(), vec![0, 0, 0, 1, 0x67, 1, 2, 0, 0, 0, 1, 0x68, 9]);
+        assert_eq!(
+            p,
+            CodecParams::H264 {
+                sps: vec![vec![0x67, 1, 2]],
+                pps: vec![vec![0x68, 9]]
+            }
+        );
+        assert_eq!(
+            p.to_annexb(),
+            vec![0, 0, 0, 1, 0x67, 1, 2, 0, 0, 0, 1, 0x68, 9]
+        );
     }
 
     #[test]

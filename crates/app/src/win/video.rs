@@ -18,16 +18,32 @@ use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 /// Messages to the render thread.
 pub enum RenderMsg {
     /// Mirror window created: start rendering into it.
-    Window { hwnd: SendHwnd, width: u32, height: u32 },
-    Frame { frame: SendCom<DecodedFrame>, width: u32, height: u32, local_ntp: Option<u64> },
-    Resize { width: u32, height: u32 },
+    Window {
+        hwnd: SendHwnd,
+        width: u32,
+        height: u32,
+    },
+    Frame {
+        frame: SendCom<DecodedFrame>,
+        width: u32,
+        height: u32,
+        local_ntp: Option<u64>,
+    },
+    Resize {
+        width: u32,
+        height: u32,
+    },
     Visible(bool),
     Stop,
 }
 
 enum DecodeMsg {
     Configure(VideoCodecConfig),
-    Frame { data: Vec<u8>, local_ntp: Option<u64>, key: bool },
+    Frame {
+        data: Vec<u8>,
+        local_ntp: Option<u64>,
+        key: bool,
+    },
 }
 
 /// `VideoSink` handed to the airplay receiver.
@@ -57,20 +73,30 @@ impl VideoPipeline {
         let id = p.session_id;
         let ren_tx2 = ren_tx.clone();
         let device = p.device;
-        std::thread::Builder::new().name("video-decode".into()).spawn(move || {
-            let _com = ComMta::new();
-            decode_loop(dec_rx, pool_tx, ren_tx2, device, events, id);
-        })?;
+        std::thread::Builder::new()
+            .name("video-decode".into())
+            .spawn(move || {
+                let _com = ComMta::new();
+                decode_loop(dec_rx, pool_tx, ren_tx2, device, events, id);
+            })?;
 
         let events = p.events.clone();
         let latency = p.latency;
         let render_device = p.render_device;
-        std::thread::Builder::new().name("render".into()).spawn(move || {
-            let _com = ComMta::new();
-            render_loop(ren_rx, render_device, latency, events, id);
-        })?;
+        std::thread::Builder::new()
+            .name("render".into())
+            .spawn(move || {
+                let _com = ComMta::new();
+                render_loop(ren_rx, render_device, latency, events, id);
+            })?;
 
-        Ok((VideoPipeline { tx: dec_tx, pool: pool_rx }, ren_tx))
+        Ok((
+            VideoPipeline {
+                tx: dec_tx,
+                pool: pool_rx,
+            },
+            ren_tx,
+        ))
     }
 }
 
@@ -85,7 +111,11 @@ impl VideoSink for VideoPipeline {
         data.extend_from_slice(annexb);
         // Blocking send: back-pressure onto TCP rather than dropping
         // reference frames.
-        let _ = self.tx.send(DecodeMsg::Frame { data, local_ntp, key: keyframe });
+        let _ = self.tx.send(DecodeMsg::Frame {
+            data,
+            local_ntp,
+            key: keyframe,
+        });
     }
 }
 
@@ -93,7 +123,10 @@ struct ComMta;
 impl ComMta {
     fn new() -> Self {
         unsafe {
-            let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+            let _ = windows::Win32::System::Com::CoInitializeEx(
+                None,
+                windows::Win32::System::Com::COINIT_MULTITHREADED,
+            );
         }
         ComMta
     }
@@ -128,22 +161,32 @@ fn decode_loop(
     for msg in rx {
         match msg {
             DecodeMsg::Configure(c) => {
-                let codec = if c.params.is_hevc() { VideoCodec::H265 } else { VideoCodec::H264 };
-                let recreate = decoder.as_ref().map_or(true, |d| d.codec() != codec);
+                let codec = if c.params.is_hevc() {
+                    VideoCodec::H265
+                } else {
+                    VideoCodec::H264
+                };
+                let recreate = decoder.as_ref().is_none_or(|d| d.codec() != codec);
                 params_annexb = c.params.to_annexb();
                 if recreate {
-                    decoder = match Decoder::new(codec, device.as_ref().map(|d| &d.0), c.width, c.height) {
-                        Ok(d) => Some(d),
-                        Err(e) => {
-                            tracing::error!(error = %e, ?codec, "cannot create decoder");
-                            None
-                        }
-                    };
+                    decoder =
+                        match Decoder::new(codec, device.as_ref().map(|d| &d.0), c.width, c.height)
+                        {
+                            Ok(d) => Some(d),
+                            Err(e) => {
+                                tracing::error!(error = %e, ?codec, "cannot create decoder");
+                                None
+                            }
+                        };
                 }
                 need_key = true;
                 cfg = Some(c);
             }
-            DecodeMsg::Frame { data, local_ntp, key } => {
+            DecodeMsg::Frame {
+                data,
+                local_ntp,
+                key,
+            } => {
                 let Some(dec) = decoder.as_mut() else {
                     let _ = pool.try_send(data);
                     continue;
@@ -174,10 +217,20 @@ fn decode_loop(
                         let size = dec.size();
                         if size != last_size && size.0 > 0 {
                             last_size = size;
-                            events.send(UiEvent::VideoFormat { id, width: size.0, height: size.1, codec: dec.codec() });
+                            events.send(UiEvent::VideoFormat {
+                                id,
+                                width: size.0,
+                                height: size.1,
+                                codec: dec.codec(),
+                            });
                         }
                         for f in out {
-                            let msg = RenderMsg::Frame { frame: SendCom(f), width: size.0, height: size.1, local_ntp };
+                            let msg = RenderMsg::Frame {
+                                frame: SendCom(f),
+                                width: size.0,
+                                height: size.1,
+                                local_ntp,
+                            };
                             if render.send(msg).is_err() {
                                 return;
                             }
@@ -192,7 +245,13 @@ fn decode_loop(
                             // Rebuild the decoder (§10).
                             if let Some(c) = &cfg {
                                 let codec = dec.codec();
-                                decoder = Decoder::new(codec, device.as_ref().map(|d| &d.0), c.width, c.height).ok();
+                                decoder = Decoder::new(
+                                    codec,
+                                    device.as_ref().map(|d| &d.0),
+                                    c.width,
+                                    c.height,
+                                )
+                                .ok();
                             }
                             failures = 0;
                         }
@@ -204,15 +263,33 @@ fn decode_loop(
     let _ = render.send(RenderMsg::Stop);
 }
 
-fn render_loop(rx: Receiver<RenderMsg>, device: SendCom<ID3D11Device>, latency: LatencyMode, events: EventSender, id: u64) {
-    let mut st = RenderState { renderer: None, visible: true, device, events, id };
+fn render_loop(
+    rx: Receiver<RenderMsg>,
+    device: SendCom<ID3D11Device>,
+    latency: LatencyMode,
+    events: EventSender,
+    id: u64,
+) {
+    let mut st = RenderState {
+        renderer: None,
+        visible: true,
+        device,
+        events,
+        id,
+    };
     // Audio target latency used to align video in sync-first mode (§7).
     let av_offset_ms: u64 = match latency {
         LatencyMode::Low => 0,
         LatencyMode::SyncFirst => 100,
     };
     while let Ok(msg) = rx.recv() {
-        let RenderMsg::Frame { frame, width, height, local_ntp } = msg else {
+        let RenderMsg::Frame {
+            frame,
+            width,
+            height,
+            local_ntp,
+        } = msg
+        else {
             if !st.handle(msg) {
                 return;
             }
@@ -223,7 +300,12 @@ fn render_loop(rx: Receiver<RenderMsg>, device: SendCom<ID3D11Device>, latency: 
         if rx.len() > 2 {
             while let Ok(m) = rx.try_recv() {
                 match m {
-                    RenderMsg::Frame { frame, width, height, local_ntp } => cur = (frame, width, height, local_ntp),
+                    RenderMsg::Frame {
+                        frame,
+                        width,
+                        height,
+                        local_ntp,
+                    } => cur = (frame, width, height, local_ntp),
                     other => {
                         if !st.handle(other) {
                             return;
@@ -240,7 +322,8 @@ fn render_loop(rx: Receiver<RenderMsg>, device: SendCom<ID3D11Device>, latency: 
                 let target = t.wrapping_add((av_offset_ms << 32) / 1000);
                 let now = now_ntp();
                 if target > now {
-                    let wait_ns = airplay::timing::ntp_delta_nanos((target - now) as i64).min(100_000_000);
+                    let wait_ns =
+                        airplay::timing::ntp_delta_nanos((target - now) as i64).min(100_000_000);
                     std::thread::sleep(Duration::from_nanos(wait_ns as u64));
                 }
             }
@@ -267,7 +350,11 @@ impl RenderState {
     fn handle(&mut self, msg: RenderMsg) -> bool {
         match msg {
             RenderMsg::Stop => return false,
-            RenderMsg::Window { hwnd, width, height } => match Renderer::new(&self.device.0, hwnd.hwnd(), width, height) {
+            RenderMsg::Window {
+                hwnd,
+                width,
+                height,
+            } => match Renderer::new(&self.device.0, hwnd.hwnd(), width, height) {
                 Ok(r) => self.renderer = Some(r),
                 Err(e) => {
                     tracing::error!(error = %e, "renderer init failed");

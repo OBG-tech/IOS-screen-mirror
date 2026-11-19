@@ -16,12 +16,14 @@ use std::thread::JoinHandle;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::Media::Audio::*;
-use windows::Win32::Media::KernelStreaming::{SPEAKER_FRONT_LEFT, SPEAKER_FRONT_RIGHT, WAVE_FORMAT_EXTENSIBLE};
+use windows::Win32::Media::KernelStreaming::{
+    SPEAKER_FRONT_LEFT, SPEAKER_FRONT_RIGHT, WAVE_FORMAT_EXTENSIBLE,
+};
 use windows::Win32::Media::Multimedia::{KSDATAFORMAT_SUBTYPE_IEEE_FLOAT, WAVE_FORMAT_IEEE_FLOAT};
 use windows::Win32::System::Com::CLSCTX_ALL;
 use windows::Win32::System::Threading::{
-    AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW, CreateEventW, SetEvent, WaitForMultipleObjects,
-    INFINITE,
+    AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW, CreateEventW, SetEvent,
+    WaitForMultipleObjects, INFINITE,
 };
 
 /// What the render thread reports to the application.
@@ -109,7 +111,11 @@ pub fn spawn(
             r.run(rx, dev_tx);
         })
         .map_err(|e| crate::MediaError::Other(e.to_string()))?;
-    Ok(AudioOutputHandle { tx, wake, thread: Some(thread) })
+    Ok(AudioOutputHandle {
+        tx,
+        wake,
+        thread: Some(thread),
+    })
 }
 
 struct Client {
@@ -155,9 +161,12 @@ fn wave_format() -> WAVEFORMATEXTENSIBLE {
             nAvgBytesPerSec: SAMPLE_RATE * block as u32,
             nBlockAlign: block,
             wBitsPerSample: 32,
-            cbSize: (std::mem::size_of::<WAVEFORMATEXTENSIBLE>() - std::mem::size_of::<WAVEFORMATEX>()) as u16,
+            cbSize: (std::mem::size_of::<WAVEFORMATEXTENSIBLE>()
+                - std::mem::size_of::<WAVEFORMATEX>()) as u16,
         },
-        Samples: WAVEFORMATEXTENSIBLE_0 { wValidBitsPerSample: 32 },
+        Samples: WAVEFORMATEXTENSIBLE_0 {
+            wValidBitsPerSample: 32,
+        },
         dwChannelMask: SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT,
         SubFormat: KSDATAFORMAT_SUBTYPE_IEEE_FLOAT,
     }
@@ -197,24 +206,27 @@ impl Render {
 
     fn run(&mut self, rx: Receiver<Cmd>, dev_tx: Sender<Cmd>) {
         let mut task = 0u32;
-        let mmcss = unsafe { AvSetMmThreadCharacteristicsW(windows::core::w!("Audio"), &mut task) }.ok();
+        let mmcss =
+            unsafe { AvSetMmThreadCharacteristicsW(windows::core::w!("Audio"), &mut task) }.ok();
 
         // Device notifications are forwarded as commands (callback thread
         // never blocks, §6.3).
         let (ev_tx, ev_rx) = unbounded::<DeviceEvent>();
         let _watcher = DeviceWatcher::new(ev_tx).ok();
         let wake = SendHandle(self.wake);
-        let _fwd = std::thread::Builder::new().name("device-watch".into()).spawn(move || {
-            let w = wake;
-            for e in ev_rx {
-                if dev_tx.send(Cmd::Device(e)).is_err() {
-                    break;
+        let _fwd = std::thread::Builder::new()
+            .name("device-watch".into())
+            .spawn(move || {
+                let w = wake;
+                for e in ev_rx {
+                    if dev_tx.send(Cmd::Device(e)).is_err() {
+                        break;
+                    }
+                    unsafe {
+                        let _ = SetEvent(w.0);
+                    }
                 }
-                unsafe {
-                    let _ = SetEvent(w.0);
-                }
-            }
-        });
+            });
 
         self.reopen();
         loop {
@@ -266,12 +278,17 @@ impl Render {
         match (e, &self.target, &self.last_status) {
             (DeviceEvent::DefaultChanged, AudioOutput::FollowSystem, _) => true,
             // A fallback (or no device) state retries on any change.
-            (_, _, Some(AudioStatus::Playing { fallback: true, .. })) | (_, _, Some(AudioStatus::NoDevice)) => true,
+            (_, _, Some(AudioStatus::Playing { fallback: true, .. }))
+            | (_, _, Some(AudioStatus::NoDevice)) => true,
             (DeviceEvent::DefaultChanged, _, _) => false,
-            (DeviceEvent::Removed(id) | DeviceEvent::StateChanged(id), _, Some(AudioStatus::Playing { device_id, .. })) => {
-                id == device_id || matches!(&self.target, AudioOutput::Device(t) if t == id)
+            (
+                DeviceEvent::Removed(id) | DeviceEvent::StateChanged(id),
+                _,
+                Some(AudioStatus::Playing { device_id, .. }),
+            ) => id == device_id || matches!(&self.target, AudioOutput::Device(t) if t == id),
+            (DeviceEvent::Added(id) | DeviceEvent::StateChanged(id), AudioOutput::Device(t), _) => {
+                id == t
             }
-            (DeviceEvent::Added(id) | DeviceEvent::StateChanged(id), AudioOutput::Device(t), _) => id == t,
             _ => false,
         }
     }
@@ -302,7 +319,10 @@ impl Render {
                 let keep = (SAMPLE_RATE as usize * self.target_ms as usize / 1000) * CHANNELS;
                 self.ring.trim_to(keep);
                 tracing::info!(device = %id, fallback, "audio output opened");
-                self.report(AudioStatus::Playing { device_id: id, fallback });
+                self.report(AudioStatus::Playing {
+                    device_id: id,
+                    fallback,
+                });
             }
             Err(e) => {
                 tracing::warn!(error = %e, "failed to open audio device");
@@ -331,7 +351,8 @@ impl Render {
             } else if got < src_frames {
                 // Underrun: play what we have, pad with silence.
                 let n = got * CHANNELS;
-                self.scratch_dst[..n.min(frames * CHANNELS)].copy_from_slice(&self.scratch_src[..n.min(frames * CHANNELS)]);
+                self.scratch_dst[..n.min(frames * CHANNELS)]
+                    .copy_from_slice(&self.scratch_src[..n.min(frames * CHANNELS)]);
                 self.scratch_dst[n.min(frames * CHANNELS)..].fill(0.0);
             } else {
                 self.drift.process(&self.scratch_src, &mut self.scratch_dst);
@@ -366,6 +387,11 @@ fn open_client(dev: &IMMDevice) -> Result<Client> {
         let buffer_frames = client.GetBufferSize()?;
         let render: IAudioRenderClient = client.GetService()?;
         client.Start()?;
-        Ok(Client { client, render, event, buffer_frames })
+        Ok(Client {
+            client,
+            render,
+            event,
+            buffer_frames,
+        })
     }
 }

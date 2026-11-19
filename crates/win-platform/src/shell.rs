@@ -6,11 +6,13 @@ use crate::{PlatformError, Result};
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
 use windows::Win32::Globalization::{GetUserDefaultUILanguage, LCIDToLocaleName};
-use windows::Win32::System::SystemInformation::{ComputerNamePhysicalDnsHostname, ComputerNamePhysicalNetBIOS, GetComputerNameExW};
+use windows::Win32::System::SystemInformation::{
+    ComputerNamePhysicalDnsHostname, ComputerNamePhysicalNetBIOS, GetComputerNameExW,
+};
 use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject, INFINITE};
 use windows::Win32::UI::Shell::{
-    SetCurrentProcessExplicitAppUserModelID, ShellExecuteExW, ShellExecuteW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS,
-    SHELLEXECUTEINFOW,
+    SetCurrentProcessExplicitAppUserModelID, ShellExecuteExW, ShellExecuteW, SEE_MASK_NOASYNC,
+    SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
 
@@ -18,7 +20,14 @@ use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
 pub fn open(target: &str) {
     let t = wide(target);
     unsafe {
-        ShellExecuteW(None, w!("open"), PCWSTR(t.as_ptr()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+        ShellExecuteW(
+            None,
+            w!("open"),
+            PCWSTR(t.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        );
     }
 }
 
@@ -65,7 +74,9 @@ pub fn ui_locale() -> String {
     }
 }
 
-fn computer_name_kind(kind: windows::Win32::System::SystemInformation::COMPUTER_NAME_FORMAT) -> Option<String> {
+fn computer_name_kind(
+    kind: windows::Win32::System::SystemInformation::COMPUTER_NAME_FORMAT,
+) -> Option<String> {
     unsafe {
         let mut len = 0u32;
         let _ = GetComputerNameExW(kind, None, &mut len);

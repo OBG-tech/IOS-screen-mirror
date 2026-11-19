@@ -9,6 +9,9 @@ use ism_common::config::{AudioOutput, LatencyMode};
 use win_media::audio_out::{self, AudioOutputHandle};
 use win_media::pcm::{self, PcmProducer};
 
+// The frame is kept inline on purpose: boxing it (clippy's suggestion) would
+// cost one heap allocation per audio frame (Agents.md §3.1 rule 5).
+#[allow(clippy::large_enum_variant)]
 enum Msg {
     Frame { data: [u8; 1024], len: usize },
     Lost,
@@ -36,7 +39,12 @@ impl AudioPipeline {
         // 1 s of stereo audio is far more than any target latency.
         let (producer, consumer) = pcm::ring(pcm::SAMPLE_RATE as usize * pcm::CHANNELS);
         let ev = events.clone();
-        let out = match audio_out::spawn(consumer, target, ring_ms, Box::new(move |s| ev.send(UiEvent::AudioStatus(s)))) {
+        let out = match audio_out::spawn(
+            consumer,
+            target,
+            ring_ms,
+            Box::new(move |s| ev.send(UiEvent::AudioStatus(s))),
+        ) {
             Ok(h) => Some(h),
             Err(e) => {
                 tracing::error!(error = %e, "audio output unavailable");
@@ -44,7 +52,9 @@ impl AudioPipeline {
             }
         };
         let (tx, rx) = bounded::<Msg>(128);
-        std::thread::Builder::new().name("audio-decode".into()).spawn(move || decode_loop(rx, producer))?;
+        std::thread::Builder::new()
+            .name("audio-decode".into())
+            .spawn(move || decode_loop(rx, producer))?;
         Ok((AudioPipeline { tx }, out))
     }
 }
@@ -52,7 +62,10 @@ impl AudioPipeline {
 impl AudioSink for AudioPipeline {
     fn format(&mut self, fmt: AudioFormat) {
         if fmt.compression != 8 {
-            tracing::warn!(ct = fmt.compression, "unexpected audio compression type (expected AAC-ELD = 8)");
+            tracing::warn!(
+                ct = fmt.compression,
+                "unexpected audio compression type (expected AAC-ELD = 8)"
+            );
         }
     }
 
@@ -63,7 +76,10 @@ impl AudioSink for AudioPipeline {
         let mut data = [0u8; 1024];
         data[..aac.len()].copy_from_slice(aac);
         // Never block the network thread; drop if the decoder fell behind.
-        let _ = self.tx.try_send(Msg::Frame { data, len: aac.len() });
+        let _ = self.tx.try_send(Msg::Frame {
+            data,
+            len: aac.len(),
+        });
     }
 
     fn lost(&mut self, _rtp_timestamp: u32) {

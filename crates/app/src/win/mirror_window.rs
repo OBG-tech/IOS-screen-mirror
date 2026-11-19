@@ -67,7 +67,12 @@ impl MirrorWindow {
         register();
         let area = work_area(None);
         let (cw, ch) = fit_80(&area, video.0, video.1);
-        let mut rc = RECT { left: 0, top: 0, right: cw, bottom: ch };
+        let mut rc = RECT {
+            left: 0,
+            top: 0,
+            right: cw,
+            bottom: ch,
+        };
         let style = WS_OVERLAPPEDWINDOW;
         unsafe {
             let _ = AdjustWindowRectEx(&mut rc, style, false, WINDOW_EX_STYLE(0));
@@ -79,7 +84,11 @@ impl MirrorWindow {
         let hwnd = unsafe {
             let hinst = GetModuleHandleW(None).ok()?;
             CreateWindowExW(
-                if topmost { WS_EX_TOPMOST } else { WINDOW_EX_STYLE(0) },
+                if topmost {
+                    WS_EX_TOPMOST
+                } else {
+                    WINDOW_EX_STYLE(0)
+                },
                 CLASS,
                 t.pcwstr(),
                 style,
@@ -103,7 +112,10 @@ impl MirrorWindow {
                     lang,
                     fullscreen: false,
                     topmost,
-                    saved: WINDOWPLACEMENT { length: std::mem::size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() },
+                    saved: WINDOWPLACEMENT {
+                        length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
+                        ..Default::default()
+                    },
                     saved_style: 0,
                     video,
                 }),
@@ -144,7 +156,15 @@ impl MirrorWindow {
                 st.topmost = on;
             }
             let after = if on { HWND_TOPMOST } else { HWND_NOTOPMOST };
-            let _ = SetWindowPos(self.hwnd, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            let _ = SetWindowPos(
+                self.hwnd,
+                Some(after),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
         }
     }
 
@@ -165,7 +185,9 @@ impl MirrorWindow {
     /// centre and adapt to the new aspect ratio (§5.4).
     pub fn set_video_size(&self, w: u32, h: u32) {
         unsafe {
-            let Some(st) = state::<MirrorState>(self.hwnd) else { return };
+            let Some(st) = state::<MirrorState>(self.hwnd) else {
+                return;
+            };
             if st.video == (w, h) {
                 return;
             }
@@ -178,10 +200,23 @@ impl MirrorWindow {
             let (cx, cy) = ((wr.left + wr.right) / 2, (wr.top + wr.bottom) / 2);
             let area = work_area(Some(self.hwnd));
             let (cw, ch) = fit_80(&area, w, h);
-            let mut rc = RECT { left: 0, top: 0, right: cw, bottom: ch };
+            let mut rc = RECT {
+                left: 0,
+                top: 0,
+                right: cw,
+                bottom: ch,
+            };
             let _ = AdjustWindowRectEx(&mut rc, WS_OVERLAPPEDWINDOW, false, WINDOW_EX_STYLE(0));
             let (nw, nh) = (rc.right - rc.left, rc.bottom - rc.top);
-            let _ = SetWindowPos(self.hwnd, None, cx - nw / 2, cy - nh / 2, nw, nh, SWP_NOZORDER | SWP_NOACTIVATE);
+            let _ = SetWindowPos(
+                self.hwnd,
+                None,
+                cx - nw / 2,
+                cy - nh / 2,
+                nw,
+                nh,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            );
         }
     }
 }
@@ -196,7 +231,9 @@ impl Drop for MirrorWindow {
 
 fn toggle_fullscreen(hwnd: HWND) {
     unsafe {
-        let Some(st) = state::<MirrorState>(hwnd) else { return };
+        let Some(st) = state::<MirrorState>(hwnd) else {
+            return;
+        };
         if !st.fullscreen {
             let _ = GetWindowPlacement(hwnd, &mut st.saved);
             st.saved_style = GetWindowLongPtrW(hwnd, GWL_STYLE);
@@ -215,28 +252,63 @@ fn toggle_fullscreen(hwnd: HWND) {
         } else {
             SetWindowLongPtrW(hwnd, GWL_STYLE, st.saved_style);
             let _ = SetWindowPlacement(hwnd, &st.saved);
-            let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+            let _ = SetWindowPos(
+                hwnd,
+                None,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
+            );
             st.fullscreen = false;
         }
         if st.topmost {
-            let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+            let _ = SetWindowPos(
+                hwnd,
+                Some(HWND_TOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE,
+            );
         }
     }
 }
 
 fn context_menu(hwnd: HWND, x: i32, y: i32) {
     unsafe {
-        let Some(st) = state::<MirrorState>(hwnd) else { return };
+        let Some(st) = state::<MirrorState>(hwnd) else {
+            return;
+        };
         let Ok(menu) = CreatePopupMenu() else { return };
         let l = st.lang;
-        let fs = Wide::new(l.tr(if st.fullscreen { Key::MenuExitFullscreen } else { Key::MenuFullscreen }));
+        let fs = Wide::new(l.tr(if st.fullscreen {
+            Key::MenuExitFullscreen
+        } else {
+            Key::MenuFullscreen
+        }));
         let top = Wide::new(l.tr(Key::TrayAlwaysOnTop));
         let disc = Wide::new(l.tr(Key::TrayDisconnect));
         let _ = AppendMenuW(menu, MF_STRING, CMD_FULLSCREEN as usize, fs.pcwstr());
-        let _ = AppendMenuW(menu, MF_STRING | if st.topmost { MF_CHECKED } else { MF_UNCHECKED }, CMD_TOPMOST as usize, top.pcwstr());
+        let _ = AppendMenuW(
+            menu,
+            MF_STRING | if st.topmost { MF_CHECKED } else { MF_UNCHECKED },
+            CMD_TOPMOST as usize,
+            top.pcwstr(),
+        );
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
         let _ = AppendMenuW(menu, MF_STRING, CMD_DISCONNECT as usize, disc.pcwstr());
-        let cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, x, y, Some(0), hwnd, None);
+        let cmd = TrackPopupMenu(
+            menu,
+            TPM_RETURNCMD | TPM_RIGHTBUTTON,
+            x,
+            y,
+            Some(0),
+            hwnd,
+            None,
+        );
         let _ = DestroyMenu(menu);
         match cmd.0 as u32 {
             CMD_FULLSCREEN => toggle_fullscreen(hwnd),
@@ -261,7 +333,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     let _ = st.render.try_send(RenderMsg::Visible(false));
                 } else {
                     let _ = st.render.try_send(RenderMsg::Visible(true));
-                    let _ = st.render.send(RenderMsg::Resize { width: w, height: h });
+                    let _ = st.render.send(RenderMsg::Resize {
+                        width: w,
+                        height: h,
+                    });
                 }
             }
             LRESULT(0)
@@ -279,17 +354,19 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         }
         WM_KEYDOWN => {
             let vk = wp.0 as u16;
-            if vk == VK_F11.0 {
+            // F11 toggles; Esc only leaves fullscreen (§5.4).
+            let leave_fullscreen =
+                vk == VK_ESCAPE.0 && state::<MirrorState>(hwnd).is_some_and(|s| s.fullscreen);
+            if vk == VK_F11.0 || leave_fullscreen {
                 toggle_fullscreen(hwnd);
-            } else if vk == VK_ESCAPE.0 {
-                if state::<MirrorState>(hwnd).map_or(false, |s| s.fullscreen) {
-                    toggle_fullscreen(hwnd);
-                }
             }
             LRESULT(0)
         }
         WM_CONTEXTMENU => {
-            let (mut x, mut y) = ((lp.0 & 0xFFFF) as i16 as i32, ((lp.0 >> 16) & 0xFFFF) as i16 as i32);
+            let (mut x, mut y) = (
+                (lp.0 & 0xFFFF) as i16 as i32,
+                ((lp.0 >> 16) & 0xFFFF) as i16 as i32,
+            );
             if x == -1 && y == -1 {
                 let mut p = POINT::default();
                 let _ = windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p);
@@ -301,7 +378,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         }
         WM_DPICHANGED => {
             let r = &*(lp.0 as *const RECT);
-            let _ = SetWindowPos(hwnd, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+            let _ = SetWindowPos(
+                hwnd,
+                None,
+                r.left,
+                r.top,
+                r.right - r.left,
+                r.bottom - r.top,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            );
             LRESULT(0)
         }
         WM_CLOSE => {

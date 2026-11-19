@@ -52,8 +52,12 @@ pub fn load_or_create(path: &Path, codec: &dyn SecretCodec) -> anyhow::Result<De
 fn parse(text: &str, codec: &dyn SecretCodec) -> anyhow::Result<DeviceIdentity> {
     let f: IdentityFile = toml::from_str(text)?;
     let secret = codec.unprotect(&hex::decode(&f.ed25519_secret_protected)?)?;
-    let secret: [u8; 32] = secret.as_slice().try_into().map_err(|_| anyhow::anyhow!("bad secret length"))?;
-    DeviceIdentity::from_parts(&f.device_id, &f.pi, secret).ok_or_else(|| anyhow::anyhow!("bad device id"))
+    let secret: [u8; 32] = secret
+        .as_slice()
+        .try_into()
+        .map_err(|_| anyhow::anyhow!("bad secret length"))?;
+    DeviceIdentity::from_parts(&f.device_id, &f.pi, secret)
+        .ok_or_else(|| anyhow::anyhow!("bad device id"))
 }
 
 #[cfg(test)]

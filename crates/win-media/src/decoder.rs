@@ -31,9 +31,18 @@ fn ensure_mf() {
 pub enum DecodedFrame {
     /// Texture (often a texture array) + array slice, in video memory.
     /// `sample` keeps the decoder from reusing the slice until presented.
-    Gpu { texture: ID3D11Texture2D, index: u32, sample: IMFSample },
+    Gpu {
+        texture: ID3D11Texture2D,
+        index: u32,
+        sample: IMFSample,
+    },
     /// NV12 in system memory (CPU decoding).
-    Cpu { data: Vec<u8>, stride: u32, width: u32, height: u32 },
+    Cpu {
+        data: Vec<u8>,
+        stride: u32,
+        width: u32,
+        height: u32,
+    },
 }
 
 pub struct Decoder {
@@ -64,9 +73,16 @@ fn subtype(codec: VideoCodec) -> GUID {
 fn create_mft(codec: VideoCodec) -> Result<IMFTransform> {
     unsafe {
         if codec == VideoCodec::H264 {
-            return Ok(CoCreateInstance(&CLSID_MSH264DecoderMFT, None, CLSCTX_INPROC_SERVER)?);
+            return Ok(CoCreateInstance(
+                &CLSID_MSH264DecoderMFT,
+                None,
+                CLSCTX_INPROC_SERVER,
+            )?);
         }
-        let input = MFT_REGISTER_TYPE_INFO { guidMajorType: MFMediaType_Video, guidSubtype: subtype(codec) };
+        let input = MFT_REGISTER_TYPE_INFO {
+            guidMajorType: MFMediaType_Video,
+            guidSubtype: subtype(codec),
+        };
         let mut acts: *mut Option<IMFActivate> = std::ptr::null_mut();
         let mut count = 0u32;
         MFTEnumEx(
@@ -77,7 +93,9 @@ fn create_mft(codec: VideoCodec) -> Result<IMFTransform> {
             &mut acts,
             &mut count,
         )?;
-        let mut result = Err(MediaError::Unsupported("no HEVC decoder MFT (HEVC Video Extensions missing)"));
+        let mut result = Err(MediaError::Unsupported(
+            "no HEVC decoder MFT (HEVC Video Extensions missing)",
+        ));
         for i in 0..count as usize {
             let a = std::ptr::read(acts.add(i));
             if result.is_err() {
@@ -97,7 +115,12 @@ fn create_mft(codec: VideoCodec) -> Result<IMFTransform> {
 
 impl Decoder {
     /// `device`: shared D3D11 device for hardware decoding, `None` for CPU.
-    pub fn new(codec: VideoCodec, device: Option<&ID3D11Device>, width: u32, height: u32) -> Result<Self> {
+    pub fn new(
+        codec: VideoCodec,
+        device: Option<&ID3D11Device>,
+        width: u32,
+        height: u32,
+    ) -> Result<Self> {
         ensure_mf();
         let mft = create_mft(codec)?;
         let mut manager = None;
@@ -133,8 +156,10 @@ impl Decoder {
         d.set_input_type(width, height)?;
         d.set_output_type()?;
         unsafe {
-            d.mft.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0)?;
-            d.mft.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0)?;
+            d.mft
+                .ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0)?;
+            d.mft
+                .ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0)?;
         }
         Ok(d)
     }
@@ -183,7 +208,9 @@ impl Decoder {
                     }
                 }
             }
-            let t = chosen.ok_or(MediaError::Unsupported("decoder offers no NV12/P010 output"))?;
+            let t = chosen.ok_or(MediaError::Unsupported(
+                "decoder offers no NV12/P010 output",
+            ))?;
             self.mft.SetOutputType(0, &t, 0)?;
             if let Ok(fs) = t.GetUINT64(&MF_MT_FRAME_SIZE) {
                 self.width = (fs >> 32) as u32;
@@ -191,7 +218,8 @@ impl Decoder {
             }
             let info = self.mft.GetOutputStreamInfo(0)?;
             self.provides_samples = info.dwFlags
-                & (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES.0 as u32 | MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES.0 as u32)
+                & (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES.0 as u32
+                    | MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES.0 as u32)
                 != 0;
             self.out_size = info.cbSize;
             self.out_sample = None;
@@ -207,7 +235,12 @@ impl Decoder {
     }
 
     /// Feed one Annex-B access unit; `emit` is called for every decoded frame.
-    pub fn decode(&mut self, annexb: &[u8], time_100ns: i64, emit: &mut dyn FnMut(DecodedFrame)) -> Result<()> {
+    pub fn decode(
+        &mut self,
+        annexb: &[u8],
+        time_100ns: i64,
+        emit: &mut dyn FnMut(DecodedFrame),
+    ) -> Result<()> {
         let sample = unsafe {
             let buf = MFCreateMemoryBuffer(annexb.len() as u32)?;
             let mut ptr = std::ptr::null_mut();
@@ -232,7 +265,11 @@ impl Decoder {
 
     fn drain(&mut self, emit: &mut dyn FnMut(DecodedFrame)) -> Result<()> {
         loop {
-            let provided = if self.provides_samples { None } else { Some(self.cpu_output_sample()?) };
+            let provided = if self.provides_samples {
+                None
+            } else {
+                Some(self.cpu_output_sample()?)
+            };
             let mut out = [MFT_OUTPUT_DATA_BUFFER {
                 dwStreamID: 0,
                 pSample: ManuallyDrop::new(provided.clone()),
@@ -281,7 +318,11 @@ impl Decoder {
                 dx.GetResource(&ID3D11Texture2D::IID, &mut tex as *mut _ as *mut *mut _)?;
                 let index = dx.GetSubresourceIndex()?;
                 if let Some(texture) = tex {
-                    emit(DecodedFrame::Gpu { texture, index, sample: s.clone() });
+                    emit(DecodedFrame::Gpu {
+                        texture,
+                        index,
+                        sample: s.clone(),
+                    });
                 }
                 return Ok(());
             }
@@ -307,7 +348,12 @@ impl Decoder {
                 std::ptr::copy_nonoverlapping(p, data.as_mut_ptr(), cur as usize);
                 buf.Unlock()?;
             }
-            emit(DecodedFrame::Cpu { data, stride, width: w, height: h });
+            emit(DecodedFrame::Cpu {
+                data,
+                stride,
+                width: w,
+                height: h,
+            });
         }
         Ok(())
     }

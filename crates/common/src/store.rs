@@ -49,7 +49,9 @@ where
 {
     let text = match fs::read_to_string(path) {
         Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Loaded::Missing(T::default())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Loaded::Missing(T::default()))
+        }
         Err(e) => return Err(e.into()),
     };
     let raw: toml::Value = toml::from_str(&text)?;
@@ -115,9 +117,14 @@ mod tests {
     fn roundtrip_and_newer() {
         let d = tmpdir("rt");
         let p = d.join("config.toml");
-        assert!(matches!(load_versioned::<Config>(&p, CONFIG_SCHEMA_VERSION).unwrap(), Loaded::Missing(_)));
-        let mut c = Config::default();
-        c.device_name = "PC".into();
+        assert!(matches!(
+            load_versioned::<Config>(&p, CONFIG_SCHEMA_VERSION).unwrap(),
+            Loaded::Missing(_)
+        ));
+        let c = Config {
+            device_name: "PC".into(),
+            ..Config::default()
+        };
         save_atomic(&p, &c).unwrap();
         let l = load_versioned::<Config>(&p, CONFIG_SCHEMA_VERSION).unwrap();
         assert_eq!(l.into_inner().device_name, "PC");

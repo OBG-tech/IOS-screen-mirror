@@ -34,7 +34,11 @@ pub fn parse_rtp(pkt: &[u8]) -> Option<(RtpHeader, &[u8])> {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ControlPacket<'a> {
     /// Time sync: RTP timestamp `rtp_now` corresponds to iOS NTP time `ntp`.
-    Sync { rtp_now: u32, ntp: u64, rtp_next: u32 },
+    Sync {
+        rtp_now: u32,
+        ntp: u64,
+        rtp_next: u32,
+    },
     /// Retransmitted audio packet (inner RTP packet).
     Resend(&'a [u8]),
     Unknown(u8),
@@ -69,7 +73,11 @@ pub fn resend_request(req_seq: u16, first: u16, count: u16) -> [u8; 8] {
 /// Output of the jitter buffer.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Pop<'a> {
-    Frame { seq: u16, timestamp: u32, payload: &'a [u8] },
+    Frame {
+        seq: u16,
+        timestamp: u32,
+        payload: &'a [u8],
+    },
     /// Packet given up on; the consumer should play silence for one frame.
     Lost { seq: u16, timestamp: u32 },
 }
@@ -108,9 +116,22 @@ impl JitterBuffer {
         let frame_ms = SAMPLES_PER_FRAME as f32 * 1000.0 / SAMPLE_RATE as f32;
         let max_wait = ((target_ms as f32 / frame_ms).ceil() as u16).clamp(2, (SLOTS / 2) as u16);
         let slots = (0..SLOTS)
-            .map(|_| Slot { filled: false, seq: 0, timestamp: 0, len: 0, data: Box::new([0u8; MAX_FRAME]) })
+            .map(|_| Slot {
+                filled: false,
+                seq: 0,
+                timestamp: 0,
+                len: 0,
+                data: Box::new([0u8; MAX_FRAME]),
+            })
             .collect();
-        JitterBuffer { slots, next_seq: None, next_ts: 0, highest: 0, max_wait, requested_up_to: None }
+        JitterBuffer {
+            slots,
+            next_seq: None,
+            next_ts: 0,
+            highest: 0,
+            max_wait,
+            requested_up_to: None,
+        }
     }
 
     pub fn reset(&mut self) {
@@ -197,13 +218,20 @@ impl JitterBuffer {
             let ts = self.slots[idx].timestamp;
             self.next_ts = ts.wrapping_add(SAMPLES_PER_FRAME);
             let s = &self.slots[idx];
-            return Some(Pop::Frame { seq: next, timestamp: ts, payload: &s.data[..s.len] });
+            return Some(Pop::Frame {
+                seq: next,
+                timestamp: ts,
+                payload: &s.data[..s.len],
+            });
         }
         if seq_lt(next, self.highest) && self.highest.wrapping_sub(next) >= self.max_wait {
             self.next_seq = Some(next.wrapping_add(1));
             let ts = self.next_ts;
             self.next_ts = ts.wrapping_add(SAMPLES_PER_FRAME);
-            return Some(Pop::Lost { seq: next, timestamp: ts });
+            return Some(Pop::Lost {
+                seq: next,
+                timestamp: ts,
+            });
         }
         None
     }
@@ -265,7 +293,10 @@ mod tests {
         let mut p = vec![0x80, 0xE0, 0x00, 0x05, 0, 0, 1, 0, 0, 0, 0, 9];
         p.extend_from_slice(b"pay");
         let (h, pl) = parse_rtp(&p).unwrap();
-        assert_eq!((h.seq, h.timestamp, h.payload_type, h.marker), (5, 256, 0x60, true));
+        assert_eq!(
+            (h.seq, h.timestamp, h.payload_type, h.marker),
+            (5, 256, 0x60, true)
+        );
         assert_eq!(pl, b"pay");
         let mut c = vec![0x80, 0xD6, 0, 1];
         c.extend_from_slice(&p);

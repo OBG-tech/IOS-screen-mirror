@@ -33,12 +33,20 @@ fn load<T: serde::de::DeserializeOwned + Default>(p: &std::path::Path, ver: u32)
 
 impl Store {
     pub fn load(paths: Paths) -> Store {
-        let (mut config, config_readonly): (Config, bool) = load(&paths.config(), CONFIG_SCHEMA_VERSION);
+        let (mut config, config_readonly): (Config, bool) =
+            load(&paths.config(), CONFIG_SCHEMA_VERSION);
         config.sanitize();
         config.schema_version = CONFIG_SCHEMA_VERSION;
-        let (mut trusted, trusted_readonly): (TrustedDevices, bool) = load(&paths.trusted(), TRUSTED_SCHEMA_VERSION);
+        let (mut trusted, trusted_readonly): (TrustedDevices, bool) =
+            load(&paths.trusted(), TRUSTED_SCHEMA_VERSION);
         trusted.schema_version = TRUSTED_SCHEMA_VERSION;
-        let s = Store { paths, config, trusted, config_readonly, trusted_readonly };
+        let s = Store {
+            paths,
+            config,
+            trusted,
+            config_readonly,
+            trusted_readonly,
+        };
         // Persist first-run defaults / rewrite migrated files at the current
         // schema version (the old file was already backed up).
         if !s.config_readonly {
@@ -47,7 +55,7 @@ impl Store {
         s
     }
 
-    pub fn from_newer(&self) -> bool {
+    pub fn is_from_newer(&self) -> bool {
         self.config_readonly || self.trusted_readonly
     }
 
@@ -74,7 +82,10 @@ impl Store {
 
     pub fn is_trusted_key(&self, pk: &[u8; 32]) -> bool {
         let h = hex::encode(pk);
-        self.trusted.devices.iter().any(|d| d.public_key.eq_ignore_ascii_case(&h))
+        self.trusted
+            .devices
+            .iter()
+            .any(|d| d.public_key.eq_ignore_ascii_case(&h))
     }
 
     pub fn add_trusted(&mut self, dev: &PairedDevice, name: &str) {
@@ -96,7 +107,10 @@ impl Store {
 
 /// Minimal UTC RFC 3339 formatter (no chrono dependency).
 pub fn rfc3339_now() -> String {
-    let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0) as i64;
     let days = secs.div_euclid(86_400);
     let rem = secs.rem_euclid(86_400);
     // Civil-from-days (Howard Hinnant).
@@ -110,7 +124,12 @@ pub fn rfc3339_now() -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60
+    )
 }
 
 #[cfg(test)]
@@ -121,10 +140,19 @@ mod tests {
     fn trusted_roundtrip() {
         let d = std::env::temp_dir().join(format!("ism-store-app-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        let paths = Paths { roaming: d.join("r"), local: d.join("l") };
+        let paths = Paths {
+            roaming: d.join("r"),
+            local: d.join("l"),
+        };
         let mut s = Store::load(paths.clone());
         assert!(paths.config().exists());
-        s.add_trusted(&PairedDevice { pairing_id: "p1".into(), public_key: [3; 32] }, "iPhone");
+        s.add_trusted(
+            &PairedDevice {
+                pairing_id: "p1".into(),
+                public_key: [3; 32],
+            },
+            "iPhone",
+        );
         assert!(s.is_trusted_key(&[3; 32]));
         let s2 = Store::load(paths);
         assert!(s2.is_trusted_key(&[3; 32]));

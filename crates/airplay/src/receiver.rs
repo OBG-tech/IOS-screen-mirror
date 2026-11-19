@@ -19,7 +19,9 @@ use crate::DeviceIdentity;
 use parking_lot::{Mutex, RwLock};
 use plist::{Dictionary, Value};
 use std::io::{self, BufReader, Read};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::net::{
+    IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket,
+};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
@@ -66,9 +68,8 @@ pub struct PeerInfo {
 
 impl PeerInfo {
     fn same_device(&self, other: &PeerInfo) -> bool {
-        match (&self.public_key, &other.public_key) {
-            (Some(a), Some(b)) => return a == b,
-            _ => {}
+        if let (Some(a), Some(b)) = (&self.public_key, &other.public_key) {
+            return a == b;
         }
         match (&self.device_id, &other.device_id) {
             (Some(a), Some(b)) => a == b,
@@ -169,7 +170,8 @@ pub struct Receiver {
 impl Receiver {
     /// Bind the control port (7000, or the next free one) and start listening.
     pub fn start(cfg: ReceiverConfig, delegate: Arc<dyn ReceiverDelegate>) -> io::Result<Receiver> {
-        let (listener, port) = net::bind_with_fallback(DEFAULT_CONTROL_PORT, &[], |p| net::bind_tcp(cfg.scope, p))?;
+        let (listener, port) =
+            net::bind_with_fallback(DEFAULT_CONTROL_PORT, &[], |p| net::bind_tcp(cfg.scope, p))?;
         info!(port, "control port listening");
         let shared = Arc::new(Shared {
             cfg: RwLock::new(cfg),
@@ -179,13 +181,20 @@ impl Receiver {
             pending_pin: Mutex::new(None),
             next_id: AtomicU64::new(1),
             stopping: AtomicBool::new(false),
-            ports: Mutex::new(Ports { control: port, ..Default::default() }),
+            ports: Mutex::new(Ports {
+                control: port,
+                ..Default::default()
+            }),
         });
         let s2 = shared.clone();
         let t = thread::Builder::new()
             .name("rtsp-listener".into())
             .spawn(move || listen_loop(listener, s2))?;
-        Ok(Receiver { shared, listener_thread: Some(t), control_port: port })
+        Ok(Receiver {
+            shared,
+            listener_thread: Some(t),
+            control_port: port,
+        })
     }
 
     pub fn control_port(&self) -> u16 {
@@ -318,7 +327,9 @@ impl SessionCtl {
         for a in self.tcp_wake.lock().drain(..) {
             let _ = TcpStream::connect_timeout(&a, Duration::from_millis(200));
         }
-        if let Ok(u) = UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0)).or_else(|_| UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))) {
+        if let Ok(u) = UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0))
+            .or_else(|_| UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)))
+        {
             for a in self.udp_wake.lock().drain(..) {
                 let _ = u.send_to(&[0], a);
             }
@@ -366,10 +377,12 @@ fn listen_loop(listener: TcpListener, shared: Arc<Shared>) {
         }
         let s2 = shared.clone();
         let peer = net::canonical_ip(addr.ip());
-        let r = thread::Builder::new().name("session-ctrl".into()).spawn(move || {
-            let mut conn = Connection::new(s2, stream, peer);
-            conn.run();
-        });
+        let r = thread::Builder::new()
+            .name("session-ctrl".into())
+            .spawn(move || {
+                let mut conn = Connection::new(s2, stream, peer);
+                conn.run();
+            });
         if let Err(e) = r {
             warn!(error = %e, "failed to spawn connection thread");
         }
@@ -438,7 +451,12 @@ impl Connection {
                     end_reason = EndReason::Teardown;
                     break;
                 }
-                Err(ParseError::Io(e)) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {
+                Err(ParseError::Io(e))
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                    ) =>
+                {
                     end_reason = EndReason::Timeout;
                     break;
                 }
@@ -529,7 +547,10 @@ impl Connection {
         if !reused {
             *pending = Some(PinPairing::new(generate_pin()));
         }
-        let pin = pending.as_ref().map(|p| p.pin().to_owned()).unwrap_or_default();
+        let pin = pending
+            .as_ref()
+            .map(|p| p.pin().to_owned())
+            .unwrap_or_default();
         drop(pending);
         info!(peer = %self.peer_ip, reused, "PIN pairing started");
         self.shared.delegate.show_pin(Some(&pin), &self.peer_name);
@@ -641,7 +662,10 @@ impl Connection {
     }
 
     fn handle_set_parameter(&self, req: &Request) -> Response {
-        if req.header("Content-Type").map_or(false, |c| c.starts_with("text/parameters")) {
+        if req
+            .header("Content-Type")
+            .is_some_and(|c| c.starts_with("text/parameters"))
+        {
             let text = String::from_utf8_lossy(&req.body);
             for line in text.lines() {
                 if let Some(v) = line.strip_prefix("volume:") {
@@ -660,7 +684,9 @@ impl Connection {
             if let Some(streams) = d.get("streams").and_then(|v| v.as_array()) {
                 let only_audio = !streams.is_empty()
                     && streams.iter().all(|s| {
-                        s.as_dictionary().and_then(|d| d.get("type")).and_then(|t| t.as_unsigned_integer())
+                        s.as_dictionary()
+                            .and_then(|d| d.get("type"))
+                            .and_then(|t| t.as_unsigned_integer())
                             == Some(96)
                     });
                 if only_audio {
@@ -691,7 +717,11 @@ impl Connection {
     }
 
     fn setup_session(&mut self, d: &Dictionary) -> Reply {
-        let ekey = d.get("ekey").and_then(|v| v.as_data()).unwrap_or_default().to_vec();
+        let ekey = d
+            .get("ekey")
+            .and_then(|v| v.as_data())
+            .unwrap_or_default()
+            .to_vec();
         let eiv = d.get("eiv").and_then(|v| v.as_data()).unwrap_or_default();
         let (Ok(eiv), Some(fp)) = (<[u8; 16]>::try_from(eiv), self.fp.as_mut()) else {
             return Reply::Resp(Response::new(400));
@@ -710,19 +740,41 @@ impl Connection {
         let peer = PeerInfo {
             addr: self.peer_ip,
             public_key: self.client_pk,
-            device_id: d.get("deviceID").and_then(|v| v.as_string()).map(str::to_owned),
-            name: d.get("name").and_then(|v| v.as_string()).unwrap_or(&self.peer_name).to_owned(),
-            model: d.get("model").and_then(|v| v.as_string()).unwrap_or_default().to_owned(),
+            device_id: d
+                .get("deviceID")
+                .and_then(|v| v.as_string())
+                .map(str::to_owned),
+            name: d
+                .get("name")
+                .and_then(|v| v.as_string())
+                .unwrap_or(&self.peer_name)
+                .to_owned(),
+            model: d
+                .get("model")
+                .and_then(|v| v.as_string())
+                .unwrap_or_default()
+                .to_owned(),
         };
         self.peer_name = peer.name.clone();
-        let remote_timing_port = d.get("timingPort").and_then(|v| v.as_unsigned_integer()).unwrap_or(0) as u16;
+        let remote_timing_port = d
+            .get("timingPort")
+            .and_then(|v| v.as_unsigned_integer())
+            .unwrap_or(0) as u16;
 
         // §4.6 admission.
-        let current = self.shared.current.lock().as_ref().map(|a| (a.id, a.peer.clone()));
+        let current = self
+            .shared
+            .current
+            .lock()
+            .as_ref()
+            .map(|a| (a.id, a.peer.clone()));
         if let Some((cur_id, cur_peer)) = current {
             let same = cur_peer.same_device(&peer);
             if !same {
-                let decision = self.shared.delegate.admit(&ConnectRequest { peer: peer.clone(), current: cur_peer });
+                let decision = self.shared.delegate.admit(&ConnectRequest {
+                    peer: peer.clone(),
+                    current: cur_peer,
+                });
                 if decision == Admission::Busy {
                     info!(peer = %peer.name, "busy; rejecting");
                     return Reply::Close(Response::new(453));
@@ -737,17 +789,25 @@ impl Connection {
         let scope = self.shared.cfg.read().scope;
         let clock = Arc::new(Mutex::new(ClockSync::default()));
 
-        let mut ports = Ports { control: self.shared.ports.lock().control, ..Default::default() };
+        let mut ports = Ports {
+            control: self.shared.ports.lock().control,
+            ..Default::default()
+        };
         let taken = [ports.control];
         // Event port: accept and drain (purpose is verification item §16 #5).
-        let (event_listener, event_port) =
-            match net::bind_with_fallback(DEFAULT_EVENT_PORT, &taken, |p| net::bind_tcp(scope, p)) {
-                Ok(x) => x,
-                Err(_) => return Reply::Resp(Response::new(500)),
-            };
+        let (event_listener, event_port) = match net::bind_with_fallback(
+            DEFAULT_EVENT_PORT,
+            &taken,
+            |p| net::bind_tcp(scope, p),
+        ) {
+            Ok(x) => x,
+            Err(_) => return Reply::Resp(Response::new(500)),
+        };
         ports.event = event_port;
         let (timing_sock, timing_port) =
-            match net::bind_with_fallback(DEFAULT_TIMING_PORT, &[ports.control, event_port], |p| net::bind_udp(scope, p)) {
+            match net::bind_with_fallback(DEFAULT_TIMING_PORT, &[ports.control, event_port], |p| {
+                net::bind_udp(scope, p)
+            }) {
                 Ok(x) => x,
                 Err(_) => return Reply::Resp(Response::new(500)),
             };
@@ -763,8 +823,15 @@ impl Connection {
             ctl.clone(),
         );
 
-        let start = SessionStart { id, peer: peer.clone() };
-        *self.shared.current.lock() = Some(Active { id, peer, ctl: ctl.clone() });
+        let start = SessionStart {
+            id,
+            peer: peer.clone(),
+        };
+        *self.shared.current.lock() = Some(Active {
+            id,
+            peer,
+            ctl: ctl.clone(),
+        });
         let sinks = self.shared.delegate.session_started(&start);
         info!(id, name = %start.peer.name, "session started");
 
@@ -781,8 +848,14 @@ impl Connection {
         self.publish_ports();
 
         let mut r = Dictionary::new();
-        r.insert("eventPort".into(), Value::Integer((event_port as u64).into()));
-        r.insert("timingPort".into(), Value::Integer((timing_port as u64).into()));
+        r.insert(
+            "eventPort".into(),
+            Value::Integer((event_port as u64).into()),
+        );
+        r.insert(
+            "timingPort".into(),
+            Value::Integer((timing_port as u64).into()),
+        );
         Reply::Resp(Response::ok().body("application/x-apple-binary-plist", plist_bytes(r)))
     }
 
@@ -803,13 +876,18 @@ impl Connection {
         let mut out = Vec::new();
         for s in streams {
             let Some(d) = s.as_dictionary() else { continue };
-            let ty = d.get("type").and_then(|v| v.as_unsigned_integer()).unwrap_or(0);
+            let ty = d
+                .get("type")
+                .and_then(|v| v.as_unsigned_integer())
+                .unwrap_or(0);
             let mut taken = vec![sess.ports.control, sess.ports.event, sess.ports.timing];
             match ty {
                 110 => {
                     let conn_id = d.get("streamConnectionID").map(plist_u64).unwrap_or(0);
                     let Ok((listener, port)) =
-                        net::bind_with_fallback(DEFAULT_VIDEO_PORT, &taken, |p| net::bind_tcp(scope, p))
+                        net::bind_with_fallback(DEFAULT_VIDEO_PORT, &taken, |p| {
+                            net::bind_tcp(scope, p)
+                        })
                     else {
                         return Response::new(500);
                     };
@@ -831,27 +909,46 @@ impl Connection {
                     out.push(Value::Dictionary(r));
                 }
                 96 => {
-                    let remote_control = d.get("controlPort").and_then(|v| v.as_unsigned_integer()).unwrap_or(0) as u16;
+                    let remote_control = d
+                        .get("controlPort")
+                        .and_then(|v| v.as_unsigned_integer())
+                        .unwrap_or(0) as u16;
                     let fmt = AudioFormat {
-                        compression: d.get("ct").and_then(|v| v.as_unsigned_integer()).unwrap_or(8) as u32,
-                        samples_per_frame: d.get("spf").and_then(|v| v.as_unsigned_integer()).unwrap_or(480) as u32,
+                        compression: d
+                            .get("ct")
+                            .and_then(|v| v.as_unsigned_integer())
+                            .unwrap_or(8) as u32,
+                        samples_per_frame: d
+                            .get("spf")
+                            .and_then(|v| v.as_unsigned_integer())
+                            .unwrap_or(480) as u32,
                         sample_rate: audio_stream::SAMPLE_RATE,
                     };
                     let Ok((data, data_port)) =
-                        net::bind_with_fallback(DEFAULT_AUDIO_DATA_PORT, &taken, |p| net::bind_udp(scope, p))
+                        net::bind_with_fallback(DEFAULT_AUDIO_DATA_PORT, &taken, |p| {
+                            net::bind_udp(scope, p)
+                        })
                     else {
                         return Response::new(500);
                     };
                     taken.push(data_port);
                     let Ok((control, control_port)) =
-                        net::bind_with_fallback(DEFAULT_AUDIO_CONTROL_PORT, &taken, |p| net::bind_udp(scope, p))
+                        net::bind_with_fallback(DEFAULT_AUDIO_CONTROL_PORT, &taken, |p| {
+                            net::bind_udp(scope, p)
+                        })
                     else {
                         return Response::new(500);
                     };
                     sess.ports.audio_data = data_port;
                     sess.ports.audio_control = control_port;
-                    sess.ctl.udp_wake.lock().push(loopback_for(scope, data_port));
-                    sess.ctl.udp_wake.lock().push(loopback_for(scope, control_port));
+                    sess.ctl
+                        .udp_wake
+                        .lock()
+                        .push(loopback_for(scope, data_port));
+                    sess.ctl
+                        .udp_wake
+                        .lock()
+                        .push(loopback_for(scope, control_port));
                     if let Some(mut sink) = sess.audio_sink.take() {
                         sink.format(fmt);
                         spawn_audio_threads(
@@ -869,7 +966,10 @@ impl Connection {
                     let mut r = Dictionary::new();
                     r.insert("type".into(), Value::Integer(96u64.into()));
                     r.insert("dataPort".into(), Value::Integer((data_port as u64).into()));
-                    r.insert("controlPort".into(), Value::Integer((control_port as u64).into()));
+                    r.insert(
+                        "controlPort".into(),
+                        Value::Integer((control_port as u64).into()),
+                    );
                     out.push(Value::Dictionary(r));
                 }
                 other => debug!(other, "ignoring unknown stream type"),
@@ -884,7 +984,10 @@ impl Connection {
 
 fn plist_u64(v: &Value) -> u64 {
     match v {
-        Value::Integer(i) => i.as_unsigned().or_else(|| i.as_signed().map(|s| s as u64)).unwrap_or(0),
+        Value::Integer(i) => i
+            .as_unsigned()
+            .or_else(|| i.as_signed().map(|s| s as u64))
+            .unwrap_or(0),
         _ => 0,
     }
 }
@@ -893,12 +996,16 @@ fn parse_plist(b: &[u8]) -> Option<Dictionary> {
     if b.is_empty() {
         return None;
     }
-    Value::from_reader(std::io::Cursor::new(b)).ok()?.into_dictionary()
+    Value::from_reader(std::io::Cursor::new(b))
+        .ok()?
+        .into_dictionary()
 }
 
 fn plist_bytes(d: Dictionary) -> Vec<u8> {
     let mut out = Vec::new();
-    Value::Dictionary(d).to_writer_binary(&mut out).expect("vec write");
+    Value::Dictionary(d)
+        .to_writer_binary(&mut out)
+        .expect("vec write");
     out
 }
 
@@ -919,7 +1026,12 @@ fn spawn_event_thread(listener: TcpListener, ctl: Arc<SessionCtl>) {
     });
 }
 
-fn spawn_timing_thread(sock: UdpSocket, remote: SocketAddr, clock: Arc<Mutex<ClockSync>>, ctl: Arc<SessionCtl>) {
+fn spawn_timing_thread(
+    sock: UdpSocket,
+    remote: SocketAddr,
+    clock: Arc<Mutex<ClockSync>>,
+    ctl: Arc<SessionCtl>,
+) {
     let _ = thread::Builder::new().name("timing".into()).spawn(move || {
         if remote.port() == 0 {
             return;
@@ -955,63 +1067,72 @@ fn spawn_video_thread(
     ctl: Arc<SessionCtl>,
     shared: Arc<Shared>,
 ) {
-    let _ = thread::Builder::new().name("video-rx".into()).spawn(move || {
-        let stream = match listener.accept() {
-            Ok((s, _)) => s,
-            Err(_) => return,
-        };
-        drop(listener);
-        if ctl.is_stopped() {
-            return;
-        }
-        ctl.register_stream(&stream);
-        let _ = stream.set_read_timeout(Some(IDLE_TIMEOUT));
-        let mut reader = PacketReader::new(BufReader::with_capacity(256 * 1024, stream));
-        let mut hevc = false;
-        let reason = loop {
-            let (h, payload) = match reader.next_packet() {
-                Ok(x) => x,
-                Err(e) => {
-                    break if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) {
-                        EndReason::Timeout
-                    } else {
-                        EndReason::NetworkError
-                    };
+    let _ = thread::Builder::new()
+        .name("video-rx".into())
+        .spawn(move || {
+            let stream = match listener.accept() {
+                Ok((s, _)) => s,
+                Err(_) => return,
+            };
+            drop(listener);
+            if ctl.is_stopped() {
+                return;
+            }
+            ctl.register_stream(&stream);
+            let _ = stream.set_read_timeout(Some(IDLE_TIMEOUT));
+            let mut reader = PacketReader::new(BufReader::with_capacity(256 * 1024, stream));
+            let mut hevc = false;
+            let reason = loop {
+                let (h, payload) = match reader.next_packet() {
+                    Ok(x) => x,
+                    Err(e) => {
+                        break if matches!(
+                            e.kind(),
+                            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                        ) {
+                            EndReason::Timeout
+                        } else {
+                            EndReason::NetworkError
+                        };
+                    }
+                };
+                match h.kind {
+                    PacketKind::Heartbeat | PacketKind::Other(_) => {}
+                    PacketKind::CodecConfig => match mirror_stream::parse_codec_payload(payload) {
+                        Some(params) => {
+                            hevc = params.is_hevc();
+                            let cfg = VideoCodecConfig {
+                                params,
+                                width: h.width as u32,
+                                height: h.height as u32,
+                            };
+                            info!(w = cfg.width, h = cfg.height, hevc, "codec config");
+                            sink.configure(&cfg);
+                        }
+                        None => warn!(len = payload.len(), "unparsable codec packet"),
+                    },
+                    PacketKind::Video => {
+                        cipher.decrypt(payload);
+                        if !mirror_stream::avcc_to_annexb_in_place(payload) {
+                            debug!("malformed NAL framing; dropping frame");
+                            continue;
+                        }
+                        let key = if hevc {
+                            mirror_stream::hevc_has_irap(payload)
+                        } else {
+                            mirror_stream::h264_has_idr(payload)
+                        };
+                        let local = clock.lock().to_local(h.ntp_timestamp);
+                        sink.frame(payload, local, key);
+                    }
                 }
             };
-            match h.kind {
-                PacketKind::Heartbeat | PacketKind::Other(_) => {}
-                PacketKind::CodecConfig => match mirror_stream::parse_codec_payload(payload) {
-                    Some(params) => {
-                        hevc = params.is_hevc();
-                        let cfg = VideoCodecConfig { params, width: h.width as u32, height: h.height as u32 };
-                        info!(w = cfg.width, h = cfg.height, hevc, "codec config");
-                        sink.configure(&cfg);
-                    }
-                    None => warn!(len = payload.len(), "unparsable codec packet"),
-                },
-                PacketKind::Video => {
-                    cipher.decrypt(payload);
-                    if !mirror_stream::avcc_to_annexb_in_place(payload) {
-                        debug!("malformed NAL framing; dropping frame");
-                        continue;
-                    }
-                    let key = if hevc {
-                        mirror_stream::hevc_has_irap(payload)
-                    } else {
-                        mirror_stream::h264_has_idr(payload)
-                    };
-                    let local = clock.lock().to_local(h.ntp_timestamp);
-                    sink.frame(payload, local, key);
-                }
+            if !ctl.is_stopped() {
+                info!(?reason, "video stream ended");
+                end_if_current(&shared, ctl.id, reason);
+                ctl.stop(reason, &*shared.delegate);
             }
-        };
-        if !ctl.is_stopped() {
-            info!(?reason, "video stream ended");
-            end_if_current(&shared, ctl.id, reason);
-            ctl.stop(reason, &*shared.delegate);
-        }
-    });
+        });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1030,68 +1151,79 @@ fn spawn_audio_threads(
     // to the data socket so one thread owns the jitter buffer.
     let ctl2 = ctl.clone();
     let fwd = control.try_clone();
-    let _ = thread::Builder::new().name("audio-ctrl".into()).spawn(move || {
-        let Ok(sock) = fwd else { return };
-        let mut buf = [0u8; 2048];
-        while let Ok((n, _)) = sock.recv_from(&mut buf) {
-            if ctl2.is_stopped() {
-                return;
+    let _ = thread::Builder::new()
+        .name("audio-ctrl".into())
+        .spawn(move || {
+            let Ok(sock) = fwd else { return };
+            let mut buf = [0u8; 2048];
+            while let Ok((n, _)) = sock.recv_from(&mut buf) {
+                if ctl2.is_stopped() {
+                    return;
+                }
+                if n >= 4 {
+                    let _ = sock.send_to(&buf[..n], data_local);
+                }
             }
-            if n >= 4 {
-                let _ = sock.send_to(&buf[..n], data_local);
-            }
-        }
-    });
+        });
 
-    let _ = thread::Builder::new().name("audio-rx".into()).spawn(move || {
-        let mut jb = JitterBuffer::new(jitter_ms);
-        let mut buf = [0u8; 2048];
-        let mut missing = Vec::with_capacity(8);
-        let mut resend_seq: u16 = 0;
-        while let Ok((n, _from)) = data.recv_from(&mut buf) {
-            if ctl.is_stopped() {
-                return;
-            }
-            let pkt = &mut buf[..n];
-            if n < 4 {
-                continue;
-            }
-            let rtp: &mut [u8] = match pkt[1] & 0x7F {
-                0x54 | 0x56 => match audio_stream::parse_control(pkt) {
-                    Some(ControlPacket::Sync { rtp_now, ntp, .. }) => {
-                        if let Some(local) = clock.lock().to_local(ntp) {
-                            sink.sync(rtp_now, local);
+    let _ = thread::Builder::new()
+        .name("audio-rx".into())
+        .spawn(move || {
+            let mut jb = JitterBuffer::new(jitter_ms);
+            let mut buf = [0u8; 2048];
+            let mut missing = Vec::with_capacity(8);
+            let mut resend_seq: u16 = 0;
+            while let Ok((n, _from)) = data.recv_from(&mut buf) {
+                if ctl.is_stopped() {
+                    return;
+                }
+                let pkt = &mut buf[..n];
+                if n < 4 {
+                    continue;
+                }
+                let rtp: &mut [u8] = match pkt[1] & 0x7F {
+                    0x54 | 0x56 => match audio_stream::parse_control(pkt) {
+                        Some(ControlPacket::Sync { rtp_now, ntp, .. }) => {
+                            if let Some(local) = clock.lock().to_local(ntp) {
+                                sink.sync(rtp_now, local);
+                            }
+                            continue;
                         }
-                        continue;
-                    }
-                    Some(ControlPacket::Resend(_)) => &mut pkt[4..],
-                    _ => continue,
-                },
-                _ => pkt,
-            };
-            let Some((h, _)) = audio_stream::parse_rtp(rtp) else { continue };
-            let payload = &mut rtp[audio_stream::RTP_HEADER_LEN..];
-            if payload.is_empty() {
-                continue;
-            }
-            cipher.decrypt(payload);
-            jb.insert(h.seq, h.timestamp, payload);
+                        Some(ControlPacket::Resend(_)) => &mut pkt[4..],
+                        _ => continue,
+                    },
+                    _ => pkt,
+                };
+                let Some((h, _)) = audio_stream::parse_rtp(rtp) else {
+                    continue;
+                };
+                let payload = &mut rtp[audio_stream::RTP_HEADER_LEN..];
+                if payload.is_empty() {
+                    continue;
+                }
+                cipher.decrypt(payload);
+                jb.insert(h.seq, h.timestamp, payload);
 
-            jb.missing_ranges(&mut missing);
-            if remote_control.port() != 0 {
-                for &(first, count) in &missing {
-                    resend_seq = resend_seq.wrapping_add(1);
-                    let _ = control.send_to(&audio_stream::resend_request(resend_seq, first, count), remote_control);
+                jb.missing_ranges(&mut missing);
+                if remote_control.port() != 0 {
+                    for &(first, count) in &missing {
+                        resend_seq = resend_seq.wrapping_add(1);
+                        let _ = control.send_to(
+                            &audio_stream::resend_request(resend_seq, first, count),
+                            remote_control,
+                        );
+                    }
+                }
+                while let Some(p) = jb.pop() {
+                    match p {
+                        Pop::Frame {
+                            timestamp, payload, ..
+                        } => sink.frame(payload, timestamp),
+                        Pop::Lost { timestamp, .. } => sink.lost(timestamp),
+                    }
                 }
             }
-            while let Some(p) = jb.pop() {
-                match p {
-                    Pop::Frame { timestamp, payload, .. } => sink.frame(payload, timestamp),
-                    Pop::Lost { timestamp, .. } => sink.lost(timestamp),
-                }
-            }
-        }
-    });
+        });
 }
 
 #[cfg(test)]
@@ -1122,14 +1254,19 @@ mod tests {
             identity: DeviceIdentity::generate(),
             name: "Test".into(),
             scope: BindScope::DualStackAny,
-            display: DisplayParams { width: 1920, height: 1080, max_fps: 60 },
+            display: DisplayParams {
+                width: 1920,
+                height: 1080,
+                max_fps: 60,
+            },
             hevc: false,
             pin_required: false,
             audio_jitter_ms: 40,
         };
         let rx = Receiver::start(cfg, Arc::new(NullDelegate)).unwrap();
         let mut s = TcpStream::connect(("127.0.0.1", rx.control_port())).unwrap();
-        s.write_all(b"GET /info RTSP/1.0\r\nCSeq: 3\r\n\r\n").unwrap();
+        s.write_all(b"GET /info RTSP/1.0\r\nCSeq: 3\r\n\r\n")
+            .unwrap();
         let mut r = BufReader::new(s.try_clone().unwrap());
         let mut line = String::new();
         std::io::BufRead::read_line(&mut r, &mut line).unwrap();

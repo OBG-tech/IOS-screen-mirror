@@ -42,7 +42,11 @@ impl DeviceIdentity {
             hex::encode(&u[8..10]),
             hex::encode(&u[10..16])
         );
-        DeviceIdentity { device_id: mac, pi, signing_key: SigningKey::generate(&mut OsRng) }
+        DeviceIdentity {
+            device_id: mac,
+            pi,
+            signing_key: SigningKey::generate(&mut OsRng),
+        }
     }
 
     pub fn from_parts(device_id: &str, pi: &str, secret: [u8; 32]) -> Option<Self> {

@@ -45,13 +45,22 @@ impl Mdns {
     /// Starts a forwarder thread turning DNS callbacks into `UiEvent::Mdns`.
     pub fn new(params: MdnsParams, events: EventSender) -> Mdns {
         let (tx, rx) = unbounded::<RegisterResult>();
-        let _ = std::thread::Builder::new().name("mdns-events".into()).spawn(move || {
-            for r in rx {
-                events.send(UiEvent::Mdns(r));
-            }
-        });
+        let _ = std::thread::Builder::new()
+            .name("mdns-events".into())
+            .spawn(move || {
+                for r in rx {
+                    events.send(UiEvent::Mdns(r));
+                }
+            });
         let advertised = params.base_name.clone();
-        let mut m = Mdns { params, attempt: 1, advertised, regs: Vec::new(), tx, failed: false };
+        let mut m = Mdns {
+            params,
+            attempt: 1,
+            advertised,
+            regs: Vec::new(),
+            tx,
+            failed: false,
+        };
         m.register();
         m
     }
@@ -69,7 +78,9 @@ impl Mdns {
         self.failed = false;
         let p = &self.params;
         let host = format!("{}.local", win_platform::shell::dns_host_name());
-        let opts = TxtOptions { pin_required: p.pin_required };
+        let opts = TxtOptions {
+            pin_required: p.pin_required,
+        };
         let specs = [
             ServiceSpec {
                 instance: self.advertised.clone(),

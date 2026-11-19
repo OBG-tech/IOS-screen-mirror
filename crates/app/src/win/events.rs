@@ -12,19 +12,45 @@ use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 pub enum UiEvent {
-    ShowPin { pin: Option<String>, peer: String },
-    Confirm { peer: String, reply: Sender<bool> },
-    Paired { name: String },
-    SessionStarted { id: u64, peer: String, render: Sender<RenderMsg>, cpu: bool },
-    SessionEnded { id: u64, reason: EndReason },
-    VideoFormat { id: u64, width: u32, height: u32, codec: VideoCodec },
-    DeviceLost { id: u64 },
+    ShowPin {
+        pin: Option<String>,
+        peer: String,
+    },
+    Confirm {
+        peer: String,
+        reply: Sender<bool>,
+    },
+    Paired {
+        name: String,
+    },
+    SessionStarted {
+        id: u64,
+        peer: String,
+        render: Sender<RenderMsg>,
+        cpu: bool,
+    },
+    SessionEnded {
+        id: u64,
+        reason: EndReason,
+    },
+    VideoFormat {
+        id: u64,
+        width: u32,
+        height: u32,
+        codec: VideoCodec,
+    },
+    DeviceLost {
+        id: u64,
+    },
     Disconnect,
     AudioStatus(AudioStatus),
     Mdns(RegisterResult),
     NetworkChanged,
     FirewallChanged,
-    Ipc { req: Request, reply: Sender<Response> },
+    Ipc {
+        req: Request,
+        reply: Sender<Response>,
+    },
     Shutdown,
 }
 

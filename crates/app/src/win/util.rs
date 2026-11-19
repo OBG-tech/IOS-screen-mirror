@@ -2,8 +2,13 @@
 
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY};
-use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetWindowLongPtrW, GWLP_USERDATA, WM_APP};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    MONITOR_DEFAULTTOPRIMARY,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetWindowLongPtrW, SetWindowLongPtrW, GWLP_USERDATA, WM_APP,
+};
 
 pub const WM_APP_EVENT: u32 = WM_APP + 1;
 pub const WM_APP_TRAY: u32 = WM_APP + 2;
@@ -23,7 +28,11 @@ impl Wide {
 /// Copy `s` into a fixed UTF-16 buffer (truncating, NUL-terminated).
 pub fn copy_wide(dst: &mut [u16], s: &str) {
     let mut n = 0;
-    for (i, c) in s.encode_utf16().take(dst.len().saturating_sub(1)).enumerate() {
+    for (i, c) in s
+        .encode_utf16()
+        .take(dst.len().saturating_sub(1))
+        .enumerate()
+    {
         dst[i] = c;
         n = i + 1;
     }
@@ -57,7 +66,10 @@ pub fn work_area(hwnd: Option<HWND>) -> RECT {
             Some(h) => MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST),
             None => MonitorFromWindow(HWND::default(), MONITOR_DEFAULTTOPRIMARY),
         };
-        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let mut mi = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
         let _ = GetMonitorInfoW(mon, &mut mi);
         mi.rcWork
     }
@@ -66,7 +78,10 @@ pub fn work_area(hwnd: Option<HWND>) -> RECT {
 pub fn monitor_rect(hwnd: HWND) -> RECT {
     unsafe {
         let mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let mut mi = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
         let _ = GetMonitorInfoW(mon, &mut mi);
         mi.rcMonitor
     }

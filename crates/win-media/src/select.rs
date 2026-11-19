@@ -57,7 +57,12 @@ pub fn negotiate(gpu: &GpuInfo, w: &Wanted) -> Option<Negotiated> {
             .into_iter()
             .find(|s| fits(target, *s) && fits(gpu.hevc_max, *s));
         if let Some((width, height)) = size {
-            return Some(Negotiated { width, height, fps, hevc: true });
+            return Some(Negotiated {
+                width,
+                height,
+                fps,
+                hevc: true,
+            });
         }
     }
     // H.264 baseline: max 1080p.
@@ -67,11 +72,21 @@ pub fn negotiate(gpu: &GpuInfo, w: &Wanted) -> Option<Negotiated> {
     } else {
         (1280, 720)
     };
-    Some(Negotiated { width, height, fps, hevc: false })
+    Some(Negotiated {
+        width,
+        height,
+        fps,
+        hevc: false,
+    })
 }
 
 /// CPU fallback quality (§5.2.2).
-pub const CPU_NEGOTIATED: Negotiated = Negotiated { width: 1920, height: 1080, fps: 30, hevc: false };
+pub const CPU_NEGOTIATED: Negotiated = Negotiated {
+    width: 1920,
+    height: 1080,
+    fps: 30,
+    hevc: false,
+};
 
 /// Score used to rank adapters when none drives the window's monitor.
 fn strength(n: &Negotiated) -> u64 {
@@ -85,7 +100,10 @@ pub fn select(cands: &[Candidate], pref: &DecodeGpu, wanted: &Wanted) -> Selecti
     let mut fallback = false;
     if let DecodeGpu::Specific(id) = pref {
         if let Some(i) = cands.iter().position(|c| c.info.id == *id && c.info.h264) {
-            return Selection::Hardware { index: i, fallback: false };
+            return Selection::Hardware {
+                index: i,
+                fallback: false,
+            };
         }
         fallback = true;
     }
@@ -93,12 +111,15 @@ pub fn select(cands: &[Candidate], pref: &DecodeGpu, wanted: &Wanted) -> Selecti
     // adapters reaching it, prefer the one driving the window's monitor.
     let neg: Vec<Option<Negotiated>> = cands.iter().map(|c| negotiate(&c.info, wanted)).collect();
     let best = neg.iter().flatten().map(strength).max().unwrap_or(0);
-    let meets = |i: usize| neg[i].map_or(false, |n| strength(&n) == best);
+    let meets = |i: usize| neg[i].is_some_and(|n| strength(&n) == best);
     let idx = (0..cands.len())
         .find(|&i| meets(i) && cands[i].drives_window_monitor)
         .or_else(|| (0..cands.len()).find(|&i| meets(i)))
         .unwrap_or(0);
-    Selection::Hardware { index: idx, fallback }
+    Selection::Hardware {
+        index: idx,
+        fallback,
+    }
 }
 
 pub fn codec_of(n: &Negotiated) -> VideoCodec {
@@ -116,7 +137,11 @@ mod tests {
 
     fn gpu(dev: u32, hevc: bool) -> GpuInfo {
         GpuInfo {
-            id: GpuId { vendor_id: 1, device_id: dev, sub_sys_id: 0 },
+            id: GpuId {
+                vendor_id: 1,
+                device_id: dev,
+                sub_sys_id: 0,
+            },
             name: format!("gpu{dev}"),
             h264: true,
             h264_max: (4096, 2304),
@@ -127,42 +152,103 @@ mod tests {
     }
 
     fn wanted() -> Wanted {
-        Wanted { quality: QualityCap::Auto, fps: 60, codec: CodecPref::Auto, hevc_extension: true }
+        Wanted {
+            quality: QualityCap::Auto,
+            fps: 60,
+            codec: CodecPref::Auto,
+            hevc_extension: true,
+        }
     }
 
     #[test]
     fn auto_prefers_window_gpu_when_equal() {
         let c = vec![
-            Candidate { info: gpu(1, true), drives_window_monitor: false },
-            Candidate { info: gpu(2, true), drives_window_monitor: true },
+            Candidate {
+                info: gpu(1, true),
+                drives_window_monitor: false,
+            },
+            Candidate {
+                info: gpu(2, true),
+                drives_window_monitor: true,
+            },
         ];
-        assert_eq!(select(&c, &DecodeGpu::Auto, &wanted()), Selection::Hardware { index: 1, fallback: false });
+        assert_eq!(
+            select(&c, &DecodeGpu::Auto, &wanted()),
+            Selection::Hardware {
+                index: 1,
+                fallback: false
+            }
+        );
     }
 
     #[test]
     fn auto_prefers_capability_over_monitor() {
         let c = vec![
-            Candidate { info: gpu(1, true), drives_window_monitor: false },
-            Candidate { info: gpu(2, false), drives_window_monitor: true },
+            Candidate {
+                info: gpu(1, true),
+                drives_window_monitor: false,
+            },
+            Candidate {
+                info: gpu(2, false),
+                drives_window_monitor: true,
+            },
         ];
-        assert_eq!(select(&c, &DecodeGpu::Auto, &wanted()), Selection::Hardware { index: 0, fallback: false });
+        assert_eq!(
+            select(&c, &DecodeGpu::Auto, &wanted()),
+            Selection::Hardware {
+                index: 0,
+                fallback: false
+            }
+        );
         // With an H.264-only cap both qualify → window GPU wins.
-        let w = Wanted { codec: CodecPref::H264Only, ..wanted() };
-        assert_eq!(select(&c, &DecodeGpu::Auto, &w), Selection::Hardware { index: 1, fallback: false });
+        let w = Wanted {
+            codec: CodecPref::H264Only,
+            ..wanted()
+        };
+        assert_eq!(
+            select(&c, &DecodeGpu::Auto, &w),
+            Selection::Hardware {
+                index: 1,
+                fallback: false
+            }
+        );
     }
 
     #[test]
     fn specific_missing_falls_back() {
-        let c = vec![Candidate { info: gpu(1, false), drives_window_monitor: true }];
-        let pref = DecodeGpu::Specific(GpuId { vendor_id: 9, device_id: 9, sub_sys_id: 9 });
-        assert_eq!(select(&c, &pref, &wanted()), Selection::Hardware { index: 0, fallback: true });
+        let c = vec![Candidate {
+            info: gpu(1, false),
+            drives_window_monitor: true,
+        }];
+        let pref = DecodeGpu::Specific(GpuId {
+            vendor_id: 9,
+            device_id: 9,
+            sub_sys_id: 9,
+        });
+        assert_eq!(
+            select(&c, &pref, &wanted()),
+            Selection::Hardware {
+                index: 0,
+                fallback: true
+            }
+        );
     }
 
     #[test]
     fn cpu_when_no_h264() {
         let mut g = gpu(1, false);
         g.h264 = false;
-        assert_eq!(select(&[Candidate { info: g, drives_window_monitor: true }], &DecodeGpu::Auto, &wanted()), Selection::Cpu);
+        assert_eq!(
+            select(
+                &[Candidate {
+                    info: g,
+                    drives_window_monitor: true
+                }],
+                &DecodeGpu::Auto,
+                &wanted()
+            ),
+            Selection::Cpu
+        );
         assert_eq!(select(&[], &DecodeGpu::Auto, &wanted()), Selection::Cpu);
     }
 
@@ -170,9 +256,23 @@ mod tests {
     fn negotiation_caps() {
         let n = negotiate(&gpu(1, true), &wanted()).unwrap();
         assert_eq!((n.width, n.height, n.hevc), (3840, 2160, true));
-        let n = negotiate(&gpu(1, true), &Wanted { quality: QualityCap::P1440, ..wanted() }).unwrap();
+        let n = negotiate(
+            &gpu(1, true),
+            &Wanted {
+                quality: QualityCap::P1440,
+                ..wanted()
+            },
+        )
+        .unwrap();
         assert_eq!((n.width, n.height), (2560, 1440));
-        let n = negotiate(&gpu(1, true), &Wanted { hevc_extension: false, ..wanted() }).unwrap();
+        let n = negotiate(
+            &gpu(1, true),
+            &Wanted {
+                hevc_extension: false,
+                ..wanted()
+            },
+        )
+        .unwrap();
         assert_eq!((n.width, n.height, n.hevc), (1920, 1080, false));
     }
 }

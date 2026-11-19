@@ -307,7 +307,7 @@ The v0.0.1 milestones are M0–M9 (§13). The code covers M0–M7 at compile lev
 7. **Real tray and application icons**, replacing the system placeholders (§8.1).
 8. **Performance measurement** against §3 with PresentMon / WPR, then optimisation (M8).
 9. **NSIS installer** (two-process UAC structure, upgrade/repair/downgrade, rollback, uninstall with optional purge, exit codes, winget-compatible metadata), **portable zip**, `SHA256SUMS.txt` and release naming `ios-screen-mirror-<ver>-windows-x64[-setup|-portable].<ext>` (M9, §15).
-10. **CI**: host tests plus a Windows runner that builds the release exe and runs `cargo test`.
+10. **CI**: CI-1 (lint, host tests, Windows build + PE check + smoke test) is in `.github/workflows/ci.yml` and `ci/` (see `docs/ci-design.md`, `ci/README.md`); it passes on GitHub's Linux and Windows runners, but Windows-only code has still not been tested on real hardware. PR CI is manual: add the `run-ci` label. Packaging and release (CI-2) come with the installer (M9).
 
 ---
 

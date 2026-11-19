@@ -9,5 +9,7 @@ pub fn from_wide(buf: &[u16]) -> String {
 
 /// Full path of the running executable.
 pub fn current_exe() -> String {
-    std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default()
+    std::env::current_exe()
+        .map(|p| p.display().to_string())
+        .unwrap_or_default()
 }

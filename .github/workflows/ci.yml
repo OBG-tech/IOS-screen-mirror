@@ -1,0 +1,154 @@
+# CI for pull requests and main (docs/ci-design.md §4).
+#
+# Pull requests are NOT built on every push. Run CI on a PR by adding the
+# label `run-ci` (the workflow removes it again, so add it again after new
+# pushes), or with "Run workflow" / `gh workflow run ci.yml --ref <branch>`.
+# Branch protection requires the `ci-ok` check, so the latest commit of a PR
+# must have passed CI before it can be merged. Pushes to main always run.
+
+name: CI
+
+on:
+  pull_request:
+    types: [labeled]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # The label name is part of the group: adding an unrelated label must not
+  # cancel a running `run-ci` build.
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name || 'run' }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  changes:
+    name: changes
+    # Only the `run-ci` label starts CI on a pull request.
+    if: github.event_name != 'pull_request' || github.event.label.name == 'run-ci'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.changes.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: changes
+        run: bash ci/changes.sh "${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}"
+
+  unlabel:
+    name: remove run-ci label
+    if: github.event_name == 'pull_request' && github.event.label.name == 'run-ci'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X DELETE "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels/run-ci" || true
+
+  lint:
+    name: lint
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          cache-key: lint
+          # Clippy does not need FairPlay / fdk-aac compiled.
+          third-party: "false"
+      - run: bash ci/lint.sh
+        env:
+          ISM_SKIP_NATIVE: "1"
+
+  test-host:
+    name: test (linux)
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          cache-key: test-host
+      - name: Unit tests (native C required)
+        run: bash ci/test.sh
+      - name: MSRV check
+        run: bash ci/msrv.sh
+
+  windows:
+    name: windows (build, test, smoke)
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          cache-key: windows
+      - name: Clippy (MSVC, -D warnings)
+        shell: bash
+        run: bash ci/lint.sh --no-fmt
+      - name: Unit tests (native C required)
+        shell: bash
+        run: bash ci/test.sh
+      - name: Release build
+        id: build
+        shell: pwsh
+        run: ./ci/build-release.ps1
+      - name: PE check
+        shell: pwsh
+        run: ./ci/pe-check.ps1 -Exe '${{ steps.build.outputs.exe }}'
+      - name: Smoke test
+        id: smoke
+        shell: pwsh
+        run: ./ci/smoke.ps1 -Exe '${{ steps.build.outputs.exe }}' -WorkDir '${{ runner.temp }}/smoke'
+      - name: Upload exe
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-screen-mirror-${{ github.sha }}
+          path: ${{ steps.build.outputs.exe }}
+          retention-days: 7
+          if-no-files-found: error
+      - name: Upload smoke logs
+        if: failure() && steps.smoke.outputs.artifact != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-logs-${{ github.sha }}
+          path: ${{ steps.smoke.outputs.artifact }}
+          retention-days: 7
+
+  ci-ok:
+    # The only required status check. For pull_request events other than the
+    # `run-ci` label the job gets a different name, so a skipped run can never
+    # stand in for a passing `ci-ok` on the PR's head commit.
+    name: ${{ (github.event_name != 'pull_request' || github.event.label.name == 'run-ci') && 'ci-ok' || 'ci-ok (not requested)' }}
+    needs: [changes, lint, test-host, windows]
+    if: always() && (github.event_name != 'pull_request' || github.event.label.name == 'run-ci')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: All jobs passed or were skipped on purpose
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$RESULTS" | jq -e 'any(.[]; .result == "failure" or .result == "cancelled")' >/dev/null; then
+            echo "::error::at least one CI job failed or was cancelled"
+            exit 1
+          fi

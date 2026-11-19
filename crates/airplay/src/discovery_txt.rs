@@ -90,8 +90,18 @@ mod tests {
     #[test]
     fn records() {
         let id = DeviceIdentity::generate();
-        let t = airplay_txt(&id, TxtOptions { pin_required: false });
-        let get = |k: &str| t.iter().find(|(a, _)| a == k).map(|(_, v)| v.clone()).unwrap();
+        let t = airplay_txt(
+            &id,
+            TxtOptions {
+                pin_required: false,
+            },
+        );
+        let get = |k: &str| {
+            t.iter()
+                .find(|(a, _)| a == k)
+                .map(|(_, v)| v.clone())
+                .unwrap()
+        };
         assert_eq!(get("model"), MODEL);
         assert_eq!(get("flags"), "0x4");
         assert_eq!(get("pk").len(), 64);
@@ -101,8 +111,13 @@ mod tests {
         assert!(name.ends_with("@PC"));
         assert_eq!(name.len(), 12 + 3);
         // Every TXT string must fit into one 255-byte TXT chunk.
-        for (k, v) in raop_txt(&id, TxtOptions { pin_required: false }) {
-            assert!(k.len() + v.len() + 1 <= 255);
+        for (k, v) in raop_txt(
+            &id,
+            TxtOptions {
+                pin_required: false,
+            },
+        ) {
+            assert!(k.len() + v.len() < 255);
         }
     }
 }

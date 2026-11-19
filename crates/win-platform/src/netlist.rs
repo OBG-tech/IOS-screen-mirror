@@ -4,7 +4,9 @@
 use crate::Result;
 use windows::core::{implement, Interface, GUID};
 use windows::Win32::Networking::NetworkListManager::*;
-use windows::Win32::System::Com::{CoCreateInstance, IConnectionPoint, IConnectionPointContainer, CLSCTX_ALL};
+use windows::Win32::System::Com::{
+    CoCreateInstance, IConnectionPoint, IConnectionPointContainer, CLSCTX_ALL,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Category {
@@ -39,12 +41,16 @@ impl Category {
 }
 
 fn adapter_index(guid: &GUID) -> Option<u32> {
-    use windows::Win32::NetworkManagement::IpHelper::{ConvertInterfaceGuidToLuid, ConvertInterfaceLuidToIndex};
+    use windows::Win32::NetworkManagement::IpHelper::{
+        ConvertInterfaceGuidToLuid, ConvertInterfaceLuidToIndex,
+    };
     use windows::Win32::NetworkManagement::Ndis::NET_LUID_LH;
     let mut luid = NET_LUID_LH::default();
     let mut index = 0u32;
     unsafe {
-        if ConvertInterfaceGuidToLuid(guid, &mut luid).is_err() || ConvertInterfaceLuidToIndex(&luid, &mut index).is_err() {
+        if ConvertInterfaceGuidToLuid(guid, &mut luid).is_err()
+            || ConvertInterfaceLuidToIndex(&luid, &mut index).is_err()
+        {
             return None;
         }
     }
@@ -86,7 +92,11 @@ pub fn current_category(if_index: u32) -> Result<Category> {
                 }
                 continue;
             }
-            let slot = if connectivity & TRAFFIC != 0 { &mut active } else { &mut idle };
+            let slot = if connectivity & TRAFFIC != 0 {
+                &mut active
+            } else {
+                &mut idle
+            };
             if c.rank() > slot.rank() {
                 *slot = c;
             }
@@ -115,11 +125,19 @@ impl INetworkEvents_Impl for Sink_Impl {
         (self.cb)();
         Ok(())
     }
-    fn NetworkConnectivityChanged(&self, _: &GUID, _: NLM_CONNECTIVITY) -> windows::core::Result<()> {
+    fn NetworkConnectivityChanged(
+        &self,
+        _: &GUID,
+        _: NLM_CONNECTIVITY,
+    ) -> windows::core::Result<()> {
         (self.cb)();
         Ok(())
     }
-    fn NetworkPropertyChanged(&self, _: &GUID, _: NLM_NETWORK_PROPERTY_CHANGE) -> windows::core::Result<()> {
+    fn NetworkPropertyChanged(
+        &self,
+        _: &GUID,
+        _: NLM_NETWORK_PROPERTY_CHANGE,
+    ) -> windows::core::Result<()> {
         (self.cb)();
         Ok(())
     }
@@ -141,7 +159,11 @@ impl NetworkWatcher {
             let cp = cpc.FindConnectionPoint(&INetworkEvents::IID)?;
             let sink: INetworkEvents = Sink { cb: Box::new(cb) }.into();
             let cookie = cp.Advise(&sink)?;
-            Ok(NetworkWatcher { cp, cookie, _mgr: mgr })
+            Ok(NetworkWatcher {
+                cp,
+                cookie,
+                _mgr: mgr,
+            })
         }
     }
 }

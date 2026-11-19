@@ -69,7 +69,13 @@ impl SrpServer {
         let k = BigUint::from_bytes_be(&h(&[&pad(&n), &pad(&g)]));
         let b = BigUint::from_bytes_be(b);
         let big_b = (&k * &v + g.modpow(&b, &n)) % &n;
-        SrpServer { username: username.to_vec(), salt, v, b, big_b }
+        SrpServer {
+            username: username.to_vec(),
+            salt,
+            v,
+            b,
+            big_b,
+        }
     }
 
     pub fn salt(&self) -> &[u8; 16] {
@@ -106,7 +112,14 @@ impl SrpServer {
             hxor[i] = hn[i] ^ hg[i];
         }
         let hi = h(&[&self.username]);
-        let expected = h(&[&hxor, &hi, &self.salt, &a.to_bytes_be(), &self.big_b.to_bytes_be(), &key]);
+        let expected = h(&[
+            &hxor,
+            &hi,
+            &self.salt,
+            &a.to_bytes_be(),
+            &self.big_b.to_bytes_be(),
+            &key,
+        ]);
         if expected.as_slice() != m1 {
             return None;
         }
@@ -120,7 +133,12 @@ pub(crate) mod client {
     //! Test-only SRP client used to exercise the server.
     use super::*;
 
-    pub fn respond(username: &[u8], password: &[u8], salt: &[u8], big_b: &[u8]) -> (Vec<u8>, [u8; 20], [u8; 40]) {
+    pub fn respond(
+        username: &[u8],
+        password: &[u8],
+        salt: &[u8],
+        big_b: &[u8],
+    ) -> (Vec<u8>, [u8; 20], [u8; 40]) {
         let n = n();
         let g = BigUint::from(2u32);
         let mut a = [0u8; 32];
@@ -145,7 +163,14 @@ pub(crate) mod client {
         for i in 0..20 {
             hxor[i] = hn[i] ^ hg[i];
         }
-        let m1 = h(&[&hxor, &h(&[username]), salt, &big_a.to_bytes_be(), &big_b.to_bytes_be(), &key]);
+        let m1 = h(&[
+            &hxor,
+            &h(&[username]),
+            salt,
+            &big_a.to_bytes_be(),
+            &big_b.to_bytes_be(),
+            &key,
+        ]);
         (big_a.to_bytes_be(), m1, key)
     }
 }

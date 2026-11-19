@@ -23,7 +23,8 @@ use i18n::{Key, Lang};
 use ism_common::config::{AudioOutput, Config, LatencyMode, NetInterface};
 use ism_common::ipc::{ErrorCode, Request, Response};
 use ism_common::status::{
-    self, AudioDeviceInfo, InstallKind, NetworkCategory, Ports, Problem, SessionInfo, Severity, Status, VideoCodec,
+    self, AudioDeviceInfo, InstallKind, NetworkCategory, Ports, Problem, SessionInfo, Severity,
+    Status, VideoCodec,
 };
 use ism_common::{APP_NAME, APP_USER_MODEL_ID, VERSION};
 use parking_lot::Mutex;
@@ -32,14 +33,16 @@ use std::process::{Child, Command};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use win_media::audio_out::AudioStatus;
-use win_platform::netlist::{self, Category, NetworkWatcher};
 use win_platform::firewall::FirewallWatcher;
+use win_platform::netlist::{self, Category, NetworkWatcher};
 use win_platform::{crash, firewall, instance, power, registry, shell, util::current_exe};
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
+use windows::Win32::UI::HiDpi::{
+    SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+};
 use windows::Win32::UI::Shell::{NIN_BALLOONUSERCLICK, NIN_SELECT};
 
 /// `NIN_KEYSELECT` (NIN_SELECT | NINF_KEY) is not exported by the windows crate.
@@ -158,7 +161,9 @@ fn message_loop() -> i32 {
 /// skipped; pending events are drained when the outer call finishes.
 fn with_app(f: impl FnOnce(&mut App)) {
     APP.with(|a| {
-        let Ok(mut guard) = a.try_borrow_mut() else { return };
+        let Ok(mut guard) = a.try_borrow_mut() else {
+            return;
+        };
         if let Some(app) = guard.as_mut() {
             f(app);
             app.drain();
@@ -177,7 +182,10 @@ fn create_main_window() -> Option<HWND> {
             ..Default::default()
         };
         RegisterClassExW(&wc);
-        TASKBAR_CREATED.store(RegisterWindowMessageW(w!("TaskbarCreated")), Ordering::Relaxed);
+        TASKBAR_CREATED.store(
+            RegisterWindowMessageW(w!("TaskbarCreated")),
+            Ordering::Relaxed,
+        );
         // A hidden top-level window (not message-only) so it receives the
         // TaskbarCreated broadcast after Explorer restarts.
         CreateWindowExW(
@@ -252,7 +260,9 @@ fn network_of(c: Category) -> NetworkCategory {
 fn install_kind() -> InstallKind {
     let exe = current_exe().to_lowercase();
     match registry::install_dir() {
-        Some(dir) if !dir.is_empty() && exe.starts_with(&dir.trim_end_matches('\\').to_lowercase()) => {
+        Some(dir)
+            if !dir.is_empty() && exe.starts_with(&dir.trim_end_matches('\\').to_lowercase()) =>
+        {
             InstallKind::Installed
         }
         _ => InstallKind::Portable,
@@ -272,7 +282,9 @@ fn effective_name(cfg: &Config) -> String {
 }
 
 fn current_network(cfg: &Config) -> NetworkCategory {
-    netlist::current_category(if_index(cfg)).map(network_of).unwrap_or(NetworkCategory::Unknown)
+    netlist::current_category(if_index(cfg))
+        .map(network_of)
+        .unwrap_or(NetworkCategory::Unknown)
 }
 
 fn if_index(cfg: &Config) -> u32 {
@@ -340,7 +352,9 @@ impl App {
             )
         });
 
-        let ipc = match win_platform::pipe::current_user_sid().and_then(|sid| IpcServer::start(&sid, events.clone())) {
+        let ipc = match win_platform::pipe::current_user_sid()
+            .and_then(|sid| IpcServer::start(&sid, events.clone()))
+        {
             Ok(s) => Some(s),
             Err(e) => {
                 tracing::error!(error = %e, "IPC server failed");
@@ -451,9 +465,19 @@ impl App {
                     dialogs::close(h);
                 }
             }
-            UiEvent::SessionStarted { id, peer, render, cpu } => self.session_started(id, peer, render, cpu),
+            UiEvent::SessionStarted {
+                id,
+                peer,
+                render,
+                cpu,
+            } => self.session_started(id, peer, render, cpu),
             UiEvent::SessionEnded { id, reason } => self.session_ended(id, reason),
-            UiEvent::VideoFormat { id, width, height, codec } => {
+            UiEvent::VideoFormat {
+                id,
+                width,
+                height,
+                codec,
+            } => {
                 let lang = self.lang;
                 if let Some(s) = self.session.as_mut().filter(|s| s.id == id) {
                     s.format = Some((width, height, codec));
@@ -505,7 +529,14 @@ impl App {
         // A previous window (replaced session) goes away first.
         self.session = None;
         let d = self.shared.gpus.read().display();
-        let mut s = ActiveSession { id, peer: peer.clone(), cpu, render: render.clone(), window: None, format: None };
+        let mut s = ActiveSession {
+            id,
+            peer: peer.clone(),
+            cpu,
+            render: render.clone(),
+            window: None,
+            format: None,
+        };
         s.window = MirrorWindow::create(
             &window_title(self.lang, &s),
             (d.width, d.height),
@@ -575,7 +606,9 @@ impl App {
             topmost: cfg.always_on_top,
             autostart: cfg.autostart,
         };
-        let Some(c) = self.tray.menu(&model) else { return };
+        let Some(c) = self.tray.menu(&model) else {
+            return;
+        };
         let mut new = cfg.clone();
         match c {
             cmd::DISCONNECT => self.disconnect(),
@@ -585,7 +618,10 @@ impl App {
             cmd::EXIT => unsafe { PostQuitMessage(0) },
             cmd::AUDIO_FOLLOW => new.audio_output = AudioOutput::FollowSystem,
             c if c >= cmd::AUDIO_DEVICE_BASE => {
-                if let Some(d) = self.audio_devices.get((c - cmd::AUDIO_DEVICE_BASE) as usize) {
+                if let Some(d) = self
+                    .audio_devices
+                    .get((c - cmd::AUDIO_DEVICE_BASE) as usize)
+                {
                     new.audio_output = AudioOutput::Device(d.id.clone());
                 }
             }
@@ -646,12 +682,12 @@ impl App {
         if self.audio_fallback {
             p.push(Problem::AudioFallback);
         }
-        if self.store.lock().from_newer() {
+        if self.store.lock().is_from_newer() {
             p.push(Problem::NewerConfig);
         }
         if self.receiver.is_none() {
             p.push(Problem::NoPorts);
-        } else if self.mdns.as_ref().map_or(true, |m| m.failed()) {
+        } else if self.mdns.as_ref().is_none_or(|m| m.failed()) {
             p.push(Problem::MdnsFailed);
         }
         if !self.firewall_ok {
@@ -686,7 +722,14 @@ impl App {
             network: self.network,
             session: self.session.as_ref().map(|s| {
                 let (width, height, codec) = s.format.unwrap_or((0, 0, VideoCodec::H264));
-                SessionInfo { device_name: s.peer.clone(), width, height, fps, codec, cpu_decode: s.cpu }
+                SessionInfo {
+                    device_name: s.peer.clone(),
+                    width,
+                    height,
+                    fps,
+                    codec,
+                    cpu_decode: s.cpu,
+                }
             }),
             problems: self.problems(),
             log_dir: self.paths.logs().display().to_string(),
@@ -751,7 +794,11 @@ impl App {
         };
         if !self.firewall_ok && !self.firewall_notified {
             self.firewall_notified = true;
-            let text = format!("{}\n{}", self.lang.tr(Key::ErrFirewall), self.lang.tr(Key::NotifyFixFirewall));
+            let text = format!(
+                "{}\n{}",
+                self.lang.tr(Key::ErrFirewall),
+                self.lang.tr(Key::NotifyFixFirewall)
+            );
             self.notify(&text, true);
         }
     }
@@ -761,12 +808,22 @@ impl App {
         let public = self.config().allow_public_network;
         let ev = self.events.clone();
         std::thread::spawn(move || {
-            let args = if public { "--firewall add --public" } else { "--firewall add" };
+            let args = if public {
+                "--firewall add --public"
+            } else {
+                "--firewall add"
+            };
             let r = shell::run_elevated_wait(&current_exe(), args);
             let resp = match r {
                 Ok(0) => Response::Ok,
-                Ok(code) => Response::Error { code: ErrorCode::Failed, message: format!("exit code {code}") },
-                Err(e) => Response::Error { code: ErrorCode::Failed, message: e.to_string() },
+                Ok(code) => Response::Error {
+                    code: ErrorCode::Failed,
+                    message: format!("exit code {code}"),
+                },
+                Err(e) => Response::Error {
+                    code: ErrorCode::Failed,
+                    message: e.to_string(),
+                },
             };
             if let Some(tx) = reply {
                 let _ = tx.send(resp);
@@ -791,7 +848,9 @@ impl App {
 
     fn readvertise(&mut self) {
         let cfg = self.config();
-        let (Some(m), Some(r)) = (self.mdns.as_mut(), self.receiver.as_ref()) else { return };
+        let (Some(m), Some(r)) = (self.mdns.as_mut(), self.receiver.as_ref()) else {
+            return;
+        };
         m.update(MdnsParams {
             identity: self.identity.clone(),
             base_name: effective_name(&cfg),
@@ -821,7 +880,11 @@ impl App {
             || old.codec != new.codec
             || old.decode_gpu != new.decode_gpu;
         if video_changed {
-            let hwnd = self.session.as_ref().and_then(|s| s.window.as_ref()).map(|w| w.hwnd());
+            let hwnd = self
+                .session
+                .as_ref()
+                .and_then(|s| s.window.as_ref())
+                .map(|w| w.hwnd());
             let mut g = self.shared.gpus.write();
             g.reselect(&new, hwnd);
             let (display, hevc) = (g.display(), g.negotiated.hevc);
@@ -848,7 +911,10 @@ impl App {
             self.network = current_network(&new);
             self.check_firewall();
         }
-        if old.device_name != new.device_name || old.require_pin != new.require_pin || old.interface != new.interface {
+        if old.device_name != new.device_name
+            || old.require_pin != new.require_pin
+            || old.interface != new.interface
+        {
             self.readvertise();
         }
         if old.audio_output != new.audio_output || old.latency != new.latency {
@@ -871,24 +937,41 @@ impl App {
 
     fn ipc(&mut self, req: Request, reply: Sender<Response>) {
         let resp = match req {
-            Request::Hello { .. } | Request::Subscribe => {
-                Response::Error { code: ErrorCode::InvalidRequest, message: "unexpected".into() }
-            }
-            Request::GetConfig => Response::Config { config: self.config() },
+            Request::Hello { .. } | Request::Subscribe => Response::Error {
+                code: ErrorCode::InvalidRequest,
+                message: "unexpected".into(),
+            },
+            Request::GetConfig => Response::Config {
+                config: self.config(),
+            },
             Request::SetConfig { config } => {
                 if let Err(e) = validate(&config) {
-                    Response::Error { code: ErrorCode::InvalidConfig, message: e }
+                    Response::Error {
+                        code: ErrorCode::InvalidConfig,
+                        message: e,
+                    }
                 } else {
-                    Response::Config { config: self.apply_config(config) }
+                    Response::Config {
+                        config: self.apply_config(config),
+                    }
                 }
             }
             Request::ListAudioDevices => match win_media::audio_devices::list() {
                 Ok(devices) => Response::AudioDevices { devices },
-                Err(e) => Response::Error { code: ErrorCode::Failed, message: e.to_string() },
+                Err(e) => Response::Error {
+                    code: ErrorCode::Failed,
+                    message: e.to_string(),
+                },
             },
-            Request::ListGpus => Response::Gpus { list: self.shared.gpus.read().list.clone() },
-            Request::GetStatus => Response::Status { status: self.status() },
-            Request::TrustedDevices => Response::TrustedDevices { devices: self.store.lock().trusted.devices.clone() },
+            Request::ListGpus => Response::Gpus {
+                list: self.shared.gpus.read().list.clone(),
+            },
+            Request::GetStatus => Response::Status {
+                status: self.status(),
+            },
+            Request::TrustedDevices => Response::TrustedDevices {
+                devices: self.store.lock().trusted.devices.clone(),
+            },
             Request::RemoveTrustedDevice { pairing_id } => {
                 self.store.lock().remove_trusted(&pairing_id);
                 Response::Ok
@@ -922,8 +1005,14 @@ impl App {
             }
             let resp = match cmd.status() {
                 Ok(s) if s.success() => Response::Ok,
-                Ok(s) => Response::Error { code: ErrorCode::Failed, message: format!("cleanup exited with {s}") },
-                Err(e) => Response::Error { code: ErrorCode::Failed, message: e.to_string() },
+                Ok(s) => Response::Error {
+                    code: ErrorCode::Failed,
+                    message: format!("cleanup exited with {s}"),
+                },
+                Err(e) => Response::Error {
+                    code: ErrorCode::Failed,
+                    message: e.to_string(),
+                },
             };
             let ok = resp == Response::Ok;
             let _ = reply.send(resp);

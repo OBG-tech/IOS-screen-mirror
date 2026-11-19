@@ -59,7 +59,8 @@ fn main() {
     if target.contains("msvc") {
         b.flag("/EHsc");
     } else {
-        b.flag_if_supported("-fno-exceptions").flag_if_supported("-fno-rtti");
+        b.flag_if_supported("-fno-exceptions")
+            .flag_if_supported("-fno-rtti");
     }
     b.compile("fdk_aac_dec");
 }

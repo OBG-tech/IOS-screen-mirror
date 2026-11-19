@@ -7,7 +7,9 @@ use super::gpu_state::GpuState;
 use super::video::{RenderMsg, VideoParams, VideoPipeline};
 use crate::store::Store;
 use airplay::pairing::pin::PairedDevice;
-use airplay::{Admission, AudioSink, ConnectRequest, EndReason, MediaSinks, ReceiverDelegate, VideoSink};
+use airplay::{
+    Admission, AudioSink, ConnectRequest, EndReason, MediaSinks, ReceiverDelegate, VideoSink,
+};
 use crossbeam_channel::{bounded, Sender};
 use ism_common::config::Config;
 use parking_lot::{Mutex, RwLock};
@@ -36,7 +38,12 @@ pub struct Shared {
 }
 
 impl Shared {
-    pub fn new(events: EventSender, store: Arc<Mutex<Store>>, config: Config, gpus: GpuState) -> Arc<Shared> {
+    pub fn new(
+        events: EventSender,
+        store: Arc<Mutex<Store>>,
+        config: Config,
+        gpus: GpuState,
+    ) -> Arc<Shared> {
         Arc::new(Shared {
             events,
             store,
@@ -71,13 +78,18 @@ impl ReceiverDelegate for Delegate {
     }
 
     fn show_pin(&self, pin: Option<&str>, peer: &str) {
-        self.0.events.send(UiEvent::ShowPin { pin: pin.map(str::to_owned), peer: peer.to_owned() });
+        self.0.events.send(UiEvent::ShowPin {
+            pin: pin.map(str::to_owned),
+            peer: peer.to_owned(),
+        });
     }
 
     fn paired(&self, device: PairedDevice, peer_name: &str) {
         tracing::info!(peer = peer_name, "device paired");
         self.0.store.lock().add_trusted(&device, peer_name);
-        self.0.events.send(UiEvent::Paired { name: peer_name.to_owned() });
+        self.0.events.send(UiEvent::Paired {
+            name: peer_name.to_owned(),
+        });
     }
 
     fn admit(&self, req: &ConnectRequest) -> Admission {
@@ -86,7 +98,10 @@ impl ReceiverDelegate for Delegate {
             return Admission::Busy;
         }
         let (tx, rx) = bounded(1);
-        self.0.events.send(UiEvent::Confirm { peer: req.peer.name.clone(), reply: tx });
+        self.0.events.send(UiEvent::Confirm {
+            peer: req.peer.name.clone(),
+            reply: tx,
+        });
         let accepted = rx.recv_timeout(CONFIRM_WAIT).unwrap_or(false);
         self.0.confirm_open.store(false, Ordering::Release);
         if accepted {
@@ -101,33 +116,49 @@ impl ReceiverDelegate for Delegate {
         let devices = self.0.gpus.read().create_session_devices();
         let Some((decode_dev, render_dev)) = devices else {
             tracing::error!("no D3D11 device available; session will not display");
-            return MediaSinks { video: Box::new(NullVideo), audio: Box::new(NullAudio) };
+            return MediaSinks {
+                video: Box::new(NullVideo),
+                audio: Box::new(NullAudio),
+            };
         };
         let cpu = decode_dev.is_none();
-        let (video, render): (Box<dyn VideoSink>, Option<Sender<RenderMsg>>) = match VideoPipeline::start(VideoParams {
-            session_id: info.id,
-            device: decode_dev,
-            render_device: render_dev,
-            latency: cfg.latency,
-            events: self.0.events.clone(),
-        }) {
-            Ok((v, r)) => (Box::new(v), Some(r)),
-            Err(e) => {
-                tracing::error!(error = %e, "video pipeline failed");
-                (Box::new(NullVideo), None)
-            }
-        };
-        let (audio, audio_out): (Box<dyn AudioSink>, _) =
-            match AudioPipeline::start(cfg.audio_output.clone(), cfg.latency, self.0.events.clone()) {
-                Ok((a, h)) => (Box::new(a), h),
+        let (video, render): (Box<dyn VideoSink>, Option<Sender<RenderMsg>>) =
+            match VideoPipeline::start(VideoParams {
+                session_id: info.id,
+                device: decode_dev,
+                render_device: render_dev,
+                latency: cfg.latency,
+                events: self.0.events.clone(),
+            }) {
+                Ok((v, r)) => (Box::new(v), Some(r)),
                 Err(e) => {
-                    tracing::error!(error = %e, "audio pipeline failed");
-                    (Box::new(NullAudio), None)
+                    tracing::error!(error = %e, "video pipeline failed");
+                    (Box::new(NullVideo), None)
                 }
             };
+        let (audio, audio_out): (Box<dyn AudioSink>, _) = match AudioPipeline::start(
+            cfg.audio_output.clone(),
+            cfg.latency,
+            self.0.events.clone(),
+        ) {
+            Ok((a, h)) => (Box::new(a), h),
+            Err(e) => {
+                tracing::error!(error = %e, "audio pipeline failed");
+                (Box::new(NullAudio), None)
+            }
+        };
         if let Some(render) = render {
-            *self.0.media.lock() = Some(SessionMedia { id: info.id, audio: audio_out, render: render.clone() });
-            self.0.events.send(UiEvent::SessionStarted { id: info.id, peer: info.peer.name.clone(), render, cpu });
+            *self.0.media.lock() = Some(SessionMedia {
+                id: info.id,
+                audio: audio_out,
+                render: render.clone(),
+            });
+            self.0.events.send(UiEvent::SessionStarted {
+                id: info.id,
+                peer: info.peer.name.clone(),
+                render,
+                cpu,
+            });
         }
         MediaSinks { video, audio }
     }

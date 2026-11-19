@@ -13,16 +13,31 @@ fn check(e: WIN32_ERROR) -> Result<()> {
     if e == ERROR_SUCCESS {
         Ok(())
     } else {
-        Err(PlatformError::Win(windows::core::Error::from_hresult(e.to_hresult())))
+        Err(PlatformError::Win(windows::core::Error::from_hresult(
+            e.to_hresult(),
+        )))
     }
 }
 
-fn get_string(root: HKEY, key: &str, value: &str, flags: REG_ROUTINE_FLAGS) -> Result<Option<String>> {
+fn get_string(
+    root: HKEY,
+    key: &str,
+    value: &str,
+    flags: REG_ROUTINE_FLAGS,
+) -> Result<Option<String>> {
     let k = wide(key);
     let v = wide(value);
     let mut len = 0u32;
     unsafe {
-        let e = RegGetValueW(root, PCWSTR(k.as_ptr()), PCWSTR(v.as_ptr()), flags | RRF_RT_REG_SZ, None, None, Some(&mut len));
+        let e = RegGetValueW(
+            root,
+            PCWSTR(k.as_ptr()),
+            PCWSTR(v.as_ptr()),
+            flags | RRF_RT_REG_SZ,
+            None,
+            None,
+            Some(&mut len),
+        );
         if e == ERROR_FILE_NOT_FOUND {
             return Ok(None);
         }
@@ -78,5 +93,12 @@ pub fn autostart_remove(name: &str) -> Result<()> {
 
 /// `HKLM\Software\ios-screen-mirror\InstallDir` (64-bit view).
 pub fn install_dir() -> Option<String> {
-    get_string(HKEY_LOCAL_MACHINE, APP_KEY, "InstallDir", RRF_SUBKEY_WOW6464KEY).ok().flatten()
+    get_string(
+        HKEY_LOCAL_MACHINE,
+        APP_KEY,
+        "InstallDir",
+        RRF_SUBKEY_WOW6464KEY,
+    )
+    .ok()
+    .flatten()
 }

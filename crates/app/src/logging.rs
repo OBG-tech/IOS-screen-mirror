@@ -23,7 +23,14 @@ pub struct RotatingFile {
 impl RotatingFile {
     pub fn new(dir: &Path, stem: &str, max: u64, keep: usize) -> io::Result<Self> {
         fs::create_dir_all(dir)?;
-        let mut r = RotatingFile { dir: dir.to_owned(), stem: stem.to_owned(), file: None, size: 0, max, keep };
+        let mut r = RotatingFile {
+            dir: dir.to_owned(),
+            stem: stem.to_owned(),
+            file: None,
+            size: 0,
+            max,
+            keep,
+        };
         r.open()?;
         Ok(r)
     }
@@ -59,7 +66,11 @@ impl Write for RotatingFile {
         if self.size + buf.len() as u64 > self.max && self.size > 0 {
             self.rotate()?;
         }
-        let n = self.file.as_mut().ok_or_else(|| io::Error::other("log file closed"))?.write(buf)?;
+        let n = self
+            .file
+            .as_mut()
+            .ok_or_else(|| io::Error::other("log file closed"))?
+            .write(buf)?;
         self.size += n as u64;
         Ok(n)
     }
@@ -78,7 +89,11 @@ pub fn init(dir: &Path, stem: &str) -> Option<WorkerGuard> {
     match RotatingFile::new(dir, stem, MAX_FILE, KEEP) {
         Ok(file) => {
             let (nb, guard) = tracing_appender::non_blocking(file);
-            let _ = tracing_subscriber::fmt().with_env_filter(filter).with_ansi(false).with_writer(nb).try_init();
+            let _ = tracing_subscriber::fmt()
+                .with_env_filter(filter)
+                .with_ansi(false)
+                .with_writer(nb)
+                .try_init();
             Some(guard)
         }
         Err(_) => {

@@ -19,12 +19,16 @@ pub enum Event {
 fn open_pipe() -> io::Result<File> {
     #[cfg(windows)]
     {
-        let sid = win_platform::pipe::current_user_sid().map_err(|e| io::Error::other(e.to_string()))?;
+        let sid =
+            win_platform::pipe::current_user_sid().map_err(|e| io::Error::other(e.to_string()))?;
         win_platform::pipe::connect(&ipc::pipe_name(&sid))
     }
     #[cfg(not(windows))]
     {
-        Err(io::Error::new(io::ErrorKind::Unsupported, "named pipes are Windows-only"))
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "named pipes are Windows-only",
+        ))
     }
 }
 
@@ -44,7 +48,10 @@ impl std::fmt::Display for ConnectError {
 }
 
 fn hello(f: &mut File) -> Result<(), ConnectError> {
-    let req = Request::Hello { protocol_version: PROTOCOL_VERSION, app_version: ism_common::VERSION.into() };
+    let req = Request::Hello {
+        protocol_version: PROTOCOL_VERSION,
+        app_version: ism_common::VERSION.into(),
+    };
     ipc::write_message(f, &req).map_err(ConnectError::Io)?;
     match ipc::read_message::<_, Response>(f).map_err(ConnectError::Io)? {
         Response::HelloOk { .. } => Ok(()),
@@ -55,7 +62,10 @@ fn hello(f: &mut File) -> Result<(), ConnectError> {
 impl Client {
     /// Connect both channels; pushes go to `events` and `wake` is called on
     /// each so the UI repaints.
-    pub fn connect(events: Sender<Event>, wake: Arc<dyn Fn() + Send + Sync>) -> Result<Arc<Client>, ConnectError> {
+    pub fn connect(
+        events: Sender<Event>,
+        wake: Arc<dyn Fn() + Send + Sync>,
+    ) -> Result<Arc<Client>, ConnectError> {
         let mut conn = open_pipe().map_err(ConnectError::Io)?;
         hello(&mut conn)?;
 
@@ -81,7 +91,9 @@ impl Client {
                 wake();
             })
             .map_err(ConnectError::Io)?;
-        Ok(Arc::new(Client { conn: Mutex::new(conn) }))
+        Ok(Arc::new(Client {
+            conn: Mutex::new(conn),
+        }))
     }
 
     /// Send a request and wait for its reply (blocking).
