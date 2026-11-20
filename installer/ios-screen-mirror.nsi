@@ -8,6 +8,8 @@
 ;   UAC_DIR               unpacked UAC plug-in (UAC.nsh, Plugins\x86-unicode)
 ;   ICON                  installer / uninstaller icon
 ;   IPC_PROTOCOL_VERSION  ism_common::ipc::PROTOCOL_VERSION
+;   INSTALLER_DIR         absolute path of this folder (makensis resolves relative
+;                         includes differently on Windows and macOS)
 ;
 ; Two-process structure (UAC plug-in): the outer process runs as the
 ; signed-in user and only waits; the inner, elevated process shows the UI and
@@ -20,8 +22,8 @@
 ; administrator rights, 3 downgrade refused, 4 installation failed and was
 ; rolled back, 3010 success but a reboot is needed (uninstaller).
 
-!ifndef VERSION | VERSION_NUM | PAYLOAD_DIR | OUTFILE | UAC_DIR | ICON | IPC_PROTOCOL_VERSION
-    !error "build with ci/package.ps1 (VERSION, VERSION_NUM, PAYLOAD_DIR, OUTFILE, UAC_DIR, ICON and IPC_PROTOCOL_VERSION are required)"
+!ifndef VERSION | VERSION_NUM | PAYLOAD_DIR | OUTFILE | UAC_DIR | ICON | IPC_PROTOCOL_VERSION | INSTALLER_DIR
+    !error "build with ci/package.ps1 (VERSION, VERSION_NUM, PAYLOAD_DIR, OUTFILE, UAC_DIR, ICON, IPC_PROTOCOL_VERSION and INSTALLER_DIR are required)"
 !endif
 
 !define APP_NAME "ios-screen-mirror"
@@ -50,7 +52,7 @@ ShowUninstDetails show
 
 !addplugindir /x86-unicode "${UAC_DIR}/Plugins/x86-unicode"
 !addincludedir "${UAC_DIR}"
-!addincludedir "include" ; makensis runs in the script directory
+!addincludedir "${INSTALLER_DIR}/include"
 
 !include MUI2.nsh
 !include LogicLib.nsh
@@ -96,8 +98,8 @@ Page custom OptionsPage OptionsLeave
 ; The first language is the fallback.
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "SimpChinese"
-!include "lang/en-US.nsh"
-!include "lang/zh-CN.nsh"
+!include "${INSTALLER_DIR}/lang/en-US.nsh"
+!include "${INSTALLER_DIR}/lang/zh-CN.nsh"
 
 VIProductVersion "${VERSION_NUM}"
 VIFileVersion "${VERSION_NUM}"
