@@ -80,7 +80,7 @@ Var OptAutostart
 Var OptDesktop
 Var OptLaunch
 Var Purge
-Var Rollback       ; bit mask of completed steps, see InstallFailed
+Var Rollback       ; bit mask of completed steps, see RollBack
 Var ChkAutostart
 Var ChkDesktop
 
@@ -88,6 +88,8 @@ Var ChkDesktop
 !define MUI_ICON "${ICON}"
 !define MUI_UNICON "${ICON}"
 !define MUI_ABORTWARNING
+; Cancel confirmed by the user: undo whatever was done (§15.6 step 6).
+!define MUI_CUSTOMFUNCTION_ABORT OnUserAbort
 
 !define MUI_PAGE_CUSTOMFUNCTION_PRE DirectoryPre
 !insertmacro MUI_PAGE_DIRECTORY
@@ -333,9 +335,13 @@ Function FinishRun
     !insertmacro UAC_AsUser_ExecShell "" "$INSTDIR\${APP_EXE}" "" "$INSTDIR" ""
 FunctionEnd
 
-; Rollback bits: 1 files copied, 2 registry written, 4 start menu shortcut,
-; 8 firewall rules, 16 old files moved to .backup\.
-Function InstallFailed
+; Undo the steps recorded in $Rollback in reverse order (§15.6 step 6),
+; shared by a failed step and a cancel. Bits: 1 files copied, 2 registry
+; written, 4 start menu shortcut, 8 firewall rules, 16 old files moved to
+; .backup\. With no bit set nothing has changed yet; in particular the files
+; of an existing installation must then stay where they are.
+Function RollBack
+    ${IfThen} $Rollback = 0 ${|} Return ${|}
     DetailPrint "$(RollingBack)"
     ${If} $Mode == "fresh"
         ${If} $Rollback & 8
@@ -368,9 +374,24 @@ Function InstallFailed
     ${Else}
         RMDir "$INSTDIR"
     ${EndIf}
+    StrCpy $Rollback 0
+FunctionEnd
+
+; A step failed: roll back, exit code 4.
+Function InstallFailed
+    Call RollBack
     MessageBox MB_ICONSTOP "$(InstallFailed)" /SD IDOK
     SetErrorLevel ${EXIT_INSTALL_FAILED}
     Quit
+FunctionEnd
+
+; The user cancelled (MUI_CUSTOMFUNCTION_ABORT, after the abort warning):
+; roll back, exit code 1. NSIS disables Cancel while the install section
+; runs, so today this only matters before any step; it keeps cancel and
+; failure on one undo path if that ever changes.
+Function OnUserAbort
+    Call RollBack
+    SetErrorLevel 1
 FunctionEnd
 
 Section "-Install"
@@ -468,8 +489,9 @@ Section "-Install"
     ${IfThen} $Mode != "fresh" ${|} StrCpy $2 1 ${|}
     !insertmacro UAC_AsUser_Call Function UserApply ${UAC_SYNCREGISTERS}|${UAC_SYNCINSTDIR}
 
-    ; Done: the backup is no longer needed.
+    ; Done: the backup is no longer needed and there is nothing to undo.
     RMDir /r "$INSTDIR\.backup"
+    StrCpy $Rollback 0
 
     ${If} ${Silent}
     ${AndIf} $OptLaunch = 1

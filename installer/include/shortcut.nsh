@@ -6,6 +6,9 @@
 ;   Push "<lnk path>"
 ;   Push "<target exe>"
 ;   Call CreateAppShortcut
+;
+; Sets the error flag when the shortcut or its AppUserModelID could not be
+; written, so callers can check ${Errors} (the installer then rolls back).
 
 !include LogicLib.nsh
 
@@ -28,7 +31,9 @@ Function CreateAppShortcut
     Push $6
     Push $7
     Push $8
+    Push $9
 
+    StrCpy $9 0 ; 1 once IPersistFile::Save succeeded
     CreateShortcut "$0" "$1" "" "$1" 0 SW_SHOWNORMAL "" "$(ShortcutDesc)"
 
     System::Call 'ole32::CoCreateInstance(g "${CLSID_ShellLink}", p 0, i 1, g "${IID_IShellLinkW}", *p 0 .r2) i .r3'
@@ -53,6 +58,7 @@ Function CreateAppShortcut
                     System::Call '$5->2()' ; Release
                     ${If} $8 = 0
                         System::Call '$4->6(p 0, i 1) i .r3' ; IPersistFile::Save(NULL, TRUE)
+                        ${IfThen} $3 = 0 ${|} StrCpy $9 1 ${|}
                     ${EndIf}
                 ${EndIf}
             ${EndIf}
@@ -61,6 +67,9 @@ Function CreateAppShortcut
         System::Call '$2->2()'
     ${EndIf}
 
+    ; Any failing HRESULT along the way leaves $9 at 0.
+    ${IfThen} $9 = 0 ${|} SetErrors ${|}
+    Pop $9
     Pop $8
     Pop $7
     Pop $6

@@ -73,7 +73,8 @@ $DesktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) "$App.lnk"
 $DataRoaming = Join-Path $env:APPDATA $App
 $DataLocal = Join-Path $env:LOCALAPPDATA $App
 $PipeName = "$App-" + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$ExpectedFiles = @($AppExe, 'uninstall.exe', 'LICENSES\fdk-aac-NOTICE.txt', 'LICENSES\playfair-GPL-3.0.txt')
+# Sorted like Get-Files, so the two lists compare element by element.
+$ExpectedFiles = @($AppExe, 'uninstall.exe', 'LICENSES\fdk-aac-NOTICE.txt', 'LICENSES\playfair-GPL-3.0.txt' | Sort-Object)
 
 $Setup = (Resolve-Path $Setup).Path
 $Zip = (Resolve-Path $Zip).Path
@@ -110,6 +111,8 @@ function Invoke-Uninstall([string]$Dir, [string]$Arguments = '/S') {
     finally { Remove-Item -Recurse -Force $copy -ErrorAction SilentlyContinue }
 }
 function Test-Pipe { return [IO.Directory]::GetFiles('\\.\pipe\') -contains "\\.\pipe\$PipeName" }
+# Functions below return arrays; PowerShell unrolls an empty array to
+# nothing, so callers wrap them in @() before using .Count (StrictMode).
 function Get-AppProcesses([string]$Exe) {
     @(Get-Process -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -eq $Exe } catch { $false } })
 }
@@ -155,7 +158,7 @@ function Get-Snapshot([string]$Dir) {
         Run      = if ($run) { $run[$App] } else { $null }
         Start    = Get-LnkInfo $StartLnk
         Desktop  = Get-LnkInfo $DesktopLnk
-        Firewall = Get-FirewallRules
+        Firewall = @(Get-FirewallRules)
         Files    = Get-Files $Dir
         Roaming  = Test-Path $DataRoaming
         Local    = Test-Path $DataLocal
@@ -246,7 +249,7 @@ try {
     $s = Assert-Installed 'I1' $DefaultDir $Version
     Check 'I1' ($null -eq $s.Run) 'no autostart entry by default'
     Check 'I1' ($null -eq $s.Desktop) 'no desktop shortcut by default'
-    Check 'I1' ((Get-AppProcesses (Join-Path $DefaultDir $AppExe)).Count -eq 0) 'program not started by a silent install'
+    Check 'I1' (@(Get-AppProcesses (Join-Path $DefaultDir $AppExe)).Count -eq 0) 'program not started by a silent install'
     Pass 'I1' 'fresh silent install' "$DefaultDir, version $Version, $($s.Firewall.Count) firewall rule(s)"
 
     # ---- I2 ----------------------------------------------------------------
@@ -323,12 +326,12 @@ try {
 
     # ---- I10 ---------------------------------------------------------------
     Write-Step 'I10 portable: firewall add, cleanup --purge'
-    $have = Get-Files $top
-    $want = @($AppExe, 'LICENSES\fdk-aac-NOTICE.txt', 'LICENSES\playfair-GPL-3.0.txt', 'README.txt')
+    $have = @(Get-Files $top)
+    $want = @($AppExe, 'LICENSES\fdk-aac-NOTICE.txt', 'LICENSES\playfair-GPL-3.0.txt', 'README.txt' | Sort-Object)
     Check 'I10' (($have -join '|') -eq ($want -join '|')) "zip holds $App-$Version\{$($want -join ', ')} (has: $($have -join ', '))"
     $portableExe = Join-Path $top $AppExe
     Check 'I10' ((Invoke-Exe $portableExe '--firewall add') -eq 0) '--firewall add exits 0'
-    $rules = Get-FirewallRules
+    $rules = @(Get-FirewallRules)
     Check 'I10' ($rules.Count -gt 0 -and @($rules | Where-Object { $_.Program -ne $portableExe }).Count -eq 0) 'firewall rules point to the portable exe'
     Set-ItemProperty -Path $RunKey -Name $App -Value "`"$portableExe`" --tray"
     New-Item -ItemType Directory -Force $DataRoaming | Out-Null
