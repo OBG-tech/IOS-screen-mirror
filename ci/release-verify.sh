@@ -4,7 +4,8 @@
 #   - the workspace version is SemVer;
 #   - Cargo.lock matches Cargo.toml (`cargo metadata --locked`);
 #   - when building a tag: tag = "v" + workspace version, the tag's commit is
-#     on main, and CHANGELOG.md has a "## [<version>]" section (AGENTS.md §6.6);
+#     on main, and CHANGELOG.md has a "## [<version>] - YYYY-MM-DD" section
+#     and a "[<version>]: https://…" comparison link (AGENTS.md §6.6);
 #   - a real release (PUBLISH=true) must come from a tag.
 #
 # Environment: REF_TYPE, REF_NAME (github.ref_type / github.ref_name),
@@ -37,7 +38,11 @@ if [[ "${REF_TYPE:-}" == "tag" ]]; then
     [[ "$tag" == "v$version" ]] || die "tag $tag does not match the workspace version (expected v$version)"
     git fetch --no-tags origin main
     git merge-base --is-ancestor HEAD origin/main || die "tag $tag does not point to a commit on main"
-    grep -qE "^## \[$version\]" CHANGELOG.md || die "CHANGELOG.md has no '## [$version]' section (release steps in AGENTS.md §6.6)"
+    v_re="${version//./\\.}"
+    grep -qE "^## \[$v_re\] - [0-9]{4}-[0-9]{2}-[0-9]{2}\$" CHANGELOG.md \
+        || die "CHANGELOG.md has no '## [$version] - YYYY-MM-DD' section (release steps in AGENTS.md §6.6)"
+    grep -qE "^\[$v_re\]: https://" CHANGELOG.md \
+        || die "CHANGELOG.md has no comparison link '[$version]: https://…' at the bottom (AGENTS.md §6.6)"
     log "tag $tag points to a commit on main"
 elif [[ "${PUBLISH:-false}" == "true" ]]; then
     die "a release can only be published from a tag (this run is on ${REF_TYPE:-?} '${REF_NAME:-?}'); use dry_run on branches"

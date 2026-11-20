@@ -1,5 +1,7 @@
 # Reusable: package a tested exe and run the install tests (ci-design §6, §7).
-# Called by ci.yml (pre-release ci.<run>) and release.yml (release version).
+# Called by ci.yml (development package: version <ver>-ci.<run>, installer
+# log on) and release.yml (release package: version = workspace version, no
+# installer log). Design §15.1, ci-design §6.1.
 #
 # Input artifact (from the windows / build job): ios-screen-mirror.exe and
 # LICENSES/ at its root. The exe is never rebuilt here.
@@ -9,16 +11,20 @@ name: Package
 on:
   workflow_call:
     inputs:
+      release:
+        description: Build a release package (ci/package.ps1 -Release) instead of a development package.
+        type: boolean
+        default: false
       exe-artifact:
         description: Name of the artifact with ios-screen-mirror.exe and LICENSES/.
         type: string
         required: true
       pre-release:
-        description: SemVer pre-release appended to the workspace version (e.g. ci.42); empty for a release.
+        description: Development packages only - SemVer pre-release appended to the workspace version (e.g. ci.42).
         type: string
         default: ""
       tag:
-        description: Release tag that must equal "v" + the package version; empty outside releases.
+        description: Release packages only - tag that must equal "v" + the package version; empty for a dry run.
         type: string
         default: ""
       artifact-name:
@@ -64,10 +70,12 @@ jobs:
         id: package
         shell: pwsh
         env:
+          RELEASE: ${{ inputs.release }}
           PRE_RELEASE: ${{ inputs.pre-release }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           $a = @{ Exe = Join-Path $env:RUNNER_TEMP 'input/ios-screen-mirror.exe'; OutDir = 'dist' }
+          if ($env:RELEASE -eq 'true') { $a.Release = $true }
           if ($env:PRE_RELEASE) { $a.PreRelease = $env:PRE_RELEASE }
           if ($env:RELEASE_TAG) { $a.Tag = $env:RELEASE_TAG }
           ./ci/package.ps1 @a
@@ -80,6 +88,7 @@ jobs:
           -Zip '${{ steps.package.outputs.zip }}'
           -Version '${{ steps.package.outputs.version }}'
           -WorkDir '${{ runner.temp }}/install'
+          -Release:$${{ steps.package.outputs.kind == 'release' }}
 
       - name: Upload release files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

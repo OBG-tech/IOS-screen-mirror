@@ -175,9 +175,7 @@ Function ${un}AppProcesses
     StrCpy $R7 0
     System::Alloc 65536 ; room for 16384 process IDs
     Pop $1
-    ${TRACE} "AppProcesses buf=$1"
     System::Call 'kernel32::K32EnumProcesses(p r1, i 65536, *i 0 r2) i .r0'
-    ${TRACE} "enum ret=$0 bytes=$2"
     ${If} $0 <> 0
         IntOp $2 $2 / 4
         ; Never walk past the buffer, whatever the call reported.

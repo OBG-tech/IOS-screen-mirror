@@ -10,6 +10,12 @@
 ;   IPC_PROTOCOL_VERSION  ism_common::ipc::PROTOCOL_VERSION
 ;   INSTALLER_DIR         absolute path of this folder (makensis resolves relative
 ;                         includes differently on Windows and macOS)
+; Optional:
+;   DEV_BUILD             development package (CI or local build, version with a
+;                         pre-release such as 0.0.1-ci.42): writes the installer
+;                         log %TEMP%\ios-screen-mirror-setup.log and says
+;                         "development build" in the UI. Release packages (only
+;                         from a v* tag) are built without it (design §15.1.1).
 ;
 ; Two-process structure (UAC plug-in): the outer process runs as the
 ; signed-in user and only waits; the inner, elevated process shows the UI and
@@ -46,7 +52,11 @@ Name "${APP_NAME}"
 !pragma warning disable 9000
 OutFile "${OUTFILE}"
 InstallDir "$PROGRAMFILES64\${APP_NAME}"
-BrandingText "${APP_NAME} ${VERSION}"
+!ifdef DEV_BUILD
+    BrandingText "${APP_NAME} ${VERSION} (development build)"
+!else
+    BrandingText "${APP_NAME} ${VERSION}"
+!endif
 ShowInstDetails show
 ShowUninstDetails show
 
@@ -58,16 +68,23 @@ ShowUninstDetails show
     !define SEP "/"
 !endif
 
-; TEMPORARY crash trace (PR #12 CI): appends to %TEMP%\ism-setup-trace.log.
-!macro TRACE msg
-    Push $R9
-    FileOpen $R9 "$TEMP\ism-setup-trace.log" a
-    FileSeek $R9 0 END
-    FileWrite $R9 "${msg}$\r$\n"
-    FileClose $R9
-    Pop $R9
-!macroend
-!define TRACE "!insertmacro TRACE"
+; Installer log, development packages only (see DEV_BUILD above): appends one
+; line per call to %TEMP%\ios-screen-mirror-setup.log. In release packages
+; ${DEVLOG} compiles to nothing. Log steps, paths and exit codes only.
+!ifdef DEV_BUILD
+    !macro DEVLOG msg
+        Push $R9
+        FileOpen $R9 "$TEMP\${APP_NAME}-setup.log" a
+        FileSeek $R9 0 END
+        FileWrite $R9 "${msg}$\r$\n"
+        FileClose $R9
+        Pop $R9
+    !macroend
+!else
+    !macro DEVLOG msg
+    !macroend
+!endif
+!define DEVLOG "!insertmacro DEVLOG"
 
 !addplugindir /x86-unicode "${UAC_DIR}${SEP}Plugins${SEP}x86-unicode"
 !addincludedir "${UAC_DIR}"
@@ -167,7 +184,7 @@ VIAddVersionKey /LANG=${LANG_ENGLISH} "LegalCopyright" "Private use only"
 !macro ELEVATE
     uac_retry:
     !insertmacro UAC_RunElevated
-    ${TRACE} "RunElevated 0=$0 1=$1 2=$2 3=$3"
+    ${DEVLOG} "elevation: result=$0 outer=$1 exit=$2 elevated=$3"
     ${Switch} $0
     ${Case} 0
         ${If} $1 = 1
@@ -201,10 +218,9 @@ VIAddVersionKey /LANG=${LANG_ENGLISH} "LegalCopyright" "Private use only"
 
 Function .onInit
     StrCpy $0 ""
-    ${TRACE} "onInit start $CMDLINE"
+    ${DEVLOG} "setup ${VERSION}: $CMDLINE"
     !insertmacro SELECT_LANGUAGE
 
-    ${TRACE} "lang done"
     ; Prerequisites (§15.6). Checked before elevation, nothing is changed.
     ${IfNot} ${RunningX64}
         MessageBox MB_ICONSTOP "$(PrereqX64)" /SD IDOK
@@ -217,7 +233,6 @@ Function .onInit
         SetErrorLevel 2
         Quit
     ${EndIf}
-    ${TRACE} "winver done"
     ${IfNot} ${UAC_IsInnerInstance}
     ${AndIf} ${IsNativeARM64}
         MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(Arm64Warn)" /SD IDOK IDOK +3
@@ -225,9 +240,7 @@ Function .onInit
         Quit
     ${EndIf}
 
-    ${TRACE} "arm64 done"
     !insertmacro ELEVATE
-    ${TRACE} "elevated"
 
     ; Installed version decides the scenario (§15.7).
     ReadRegStr $OldVersion HKLM "${APP_KEY}" "Version"
@@ -362,6 +375,7 @@ FunctionEnd
 ; of an existing installation must then stay where they are.
 Function RollBack
     ${IfThen} $Rollback = 0 ${|} Return ${|}
+    ${DEVLOG} "rolling back: mode=$Mode steps=$Rollback"
     DetailPrint "$(RollingBack)"
     ${If} $Mode == "fresh"
         ${If} $Rollback & 8
@@ -399,6 +413,7 @@ FunctionEnd
 
 ; A step failed: roll back, exit code 4.
 Function InstallFailed
+    ${DEVLOG} "installation failed (mode=$Mode, steps=$Rollback)"
     Call RollBack
     MessageBox MB_ICONSTOP "$(InstallFailed)" /SD IDOK
     SetErrorLevel ${EXIT_INSTALL_FAILED}
@@ -415,7 +430,6 @@ Function OnUserAbort
 FunctionEnd
 
 Section "-Install"
-    ${TRACE} "section start"
     ; Disk space for the payload plus 1 MB.
     SectionGetSize 0 $0
     IntOp $0 $0 + 1024
@@ -429,9 +443,7 @@ Section "-Install"
         Quit
     ${EndIf}
 
-    ${TRACE} "disk ok"
     Call StopRunningApp
-    ${TRACE} "stopped"
 
     ; Upgrade / repair / downgrade: move the old files aside first (§15.7).
     ${If} $Mode != "fresh"
@@ -493,14 +505,13 @@ Section "-Install"
     Call CreateAppShortcut
     IntOp $Rollback $Rollback | 4
     ${IfThen} ${Errors} ${|} Call InstallFailed ${|}
-    ${TRACE} "shortcut done"
 
     ; 4. Firewall rules (rebuilt on every install: the path may have changed).
     ; A failure is reported but does not undo the installation: the program
     ; shows the missing rules and can add them itself (§4.2).
     DetailPrint "$(AddingFirewall)"
     ExecWait '"$INSTDIR\${APP_EXE}" --firewall add' $0
-    ${TRACE} "firewall exit=$0"
+    ${DEVLOG} "firewall add: exit=$0"
     ${If} $0 = 0
         IntOp $Rollback $Rollback | 8
     ${Else}
@@ -513,7 +524,7 @@ Section "-Install"
     StrCpy $2 0
     ${IfThen} $Mode != "fresh" ${|} StrCpy $2 1 ${|}
     !insertmacro UAC_AsUser_Call Function UserApply ${UAC_SYNCREGISTERS}|${UAC_SYNCINSTDIR}
-    ${TRACE} "userapply done"
+    ${DEVLOG} "per-user options applied"
 
     ; Done: the backup is no longer needed and there is nothing to undo.
     RMDir /r "$INSTDIR\.backup"
@@ -523,7 +534,7 @@ Section "-Install"
     ${AndIf} $OptLaunch = 1
         Call FinishRun
     ${EndIf}
-    ${TRACE} "section end"
+    ${DEVLOG} "installed ${VERSION} ($Mode) in $INSTDIR"
 SectionEnd
 
 ; ---- uninstaller -------------------------------------------------------------
@@ -532,6 +543,7 @@ Function un.onInit
     SetRegView 64
     ReadRegStr $0 HKLM "${APP_KEY}" "InstallerLanguage"
     !insertmacro SELECT_LANGUAGE
+    ${DEVLOG} "uninstall ${VERSION}: $CMDLINE"
     !insertmacro ELEVATE
     StrCpy $Purge 0
     ${GetParameters} $R0
@@ -567,6 +579,7 @@ Section "Uninstall"
     ${If} ${FileExists} "$INSTDIR\${APP_EXE}"
         DetailPrint "$(RemovingFirewall)"
         ExecWait '"$INSTDIR\${APP_EXE}" --firewall remove' $0
+        ${DEVLOG} "firewall remove: exit=$0"
     ${EndIf}
 
     Delete /REBOOTOK "$INSTDIR\${APP_EXE}"
@@ -587,4 +600,5 @@ Section "Uninstall"
     ${If} ${RebootFlag}
         SetErrorLevel 3010
     ${EndIf}
+    ${DEVLOG} "uninstalled from $INSTDIR (purge=$Purge)"
 SectionEnd

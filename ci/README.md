@@ -17,7 +17,7 @@ CI 脚本（CI-1 与 CI-2，设计见 [`docs/ci-design.md`](../docs/ci-design.md
 | `pe-check.ps1 -Exe <exe>` | 静态检查：x64 GUI、无 VC++ 运行库导入、VERSIONINFO、清单 | Windows |
 | `smoke.ps1 -Exe <exe> [-ExpectInstallKind installed\|portable]` | 启动冒烟测试（下表） | Windows |
 | `nsis.ps1` | 被 `package.ps1` 引用：下载并按 SHA-256 校验 `installer/plugins.lock` 中的 NSIS 与 UAC 插件，解压到 `.ci-tools/` | Windows；macOS / Linux 用 PATH 中同版本的 `makensis` |
-| `package.ps1 -Exe <exe> [-PreRelease ci.N] [-Tag vX.Y.Z]` | 版本一致性检查，生成 `dist/` 下的安装包、便携版 zip、`SHA256SUMS.txt` | Windows、macOS（需 `brew install makensis` 与 pwsh） |
+| `package.ps1 -Exe <exe> [-PreRelease ci.N]` / `-Release [-Tag vX.Y.Z]` | 版本一致性检查，生成 `dist/` 下的安装包、便携版 zip、`SHA256SUMS.txt`。默认开发包（安装程序写日志），`-Release` 为发布包（设计 §15.1.1） | Windows、macOS（需 `brew install makensis` 与 pwsh） |
 | `install-test.ps1 -Setup <exe> -Zip <zip> -Version <ver>` | 安装测试 I1–I11（真实安装、卸载并删除用户数据，只在一次性机器上运行） | Windows runner |
 | `release-verify.sh` | 发布前检查：tag 与版本、`Cargo.lock`、tag 在 main 上、CHANGELOG 有该版本一节 | Linux |
 | `release-notes.sh <tag> <ver> <sums>` | 草稿 Release 正文 | Linux |
@@ -65,8 +65,10 @@ Windows（PowerShell 7）：
 
 ## 打包与发布（CI-2）
 
-- **打包**（`_package.yml`）：`main` 上每次推送都运行；PR 上仅当 `changes.sh` 判断改动涉及打包输入时运行。版本号为 `<workspace 版本>-ci.<run_number>`，产物保留 14 天。
-- **发布**：按 AGENTS.md §6.6 完成发布提交（CHANGELOG 改名为 `## [x.y.z] - 日期`、`Cargo.toml` 版本）并合入 `main` 后，推送 tag `vx.y.z`。`release.yml` 重新从干净状态构建、打包、跑安装测试，再创建 **草稿** Release；维护者完成正文中的人工测试清单后手动 Publish。
+两类包见设计文档 §15.1.1：**开发包**（版本带 `-ci.N` / `-local`，安装与卸载程序写 `%TEMP%\ios-screen-mirror-setup.log`，界面标注 development build）与**发布包**（版本即 workspace 版本，不写日志，只能经 tag 发布）。
+
+- **打包**（`_package.yml`，开发包）：`main` 上每次推送都运行；PR 上仅当 `changes.sh` 判断改动涉及打包输入时运行。版本号为 `<workspace 版本>-ci.<run_number>`，产物保留 14 天，从不进入 Release。
+- **发布**（发布包，只经 tag）：按 AGENTS.md §6.6 完成发布提交（CHANGELOG 改名为 `## [x.y.z] - 日期` 并更新底部对比链接、`Cargo.toml` 与 `Cargo.lock` 版本），squash 合入 `main` 后，在 `main` 上的该提交推送 tag `vx.y.z`。`release.yml` 重新从干净状态构建、打包（`-Release`）、跑安装测试，再创建 **草稿** Release；维护者完成正文中的人工测试清单后手动 Publish。
 - **演练**：`gh workflow run release.yml --ref <分支>`（默认 `dry_run`），执行全部步骤但不创建 Release，三个文件作为 artifact 保留 30 天。
 
 本地打包（macOS）：

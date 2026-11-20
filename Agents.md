@@ -189,9 +189,10 @@ cargo test --workspace                                         # host unit tests
 cargo check --workspace --all-targets --target x86_64-pc-windows-msvc
 cargo build --release                                          # on Windows
 cargo xwin build --release --target x86_64-pc-windows-msvc     # cross build (needs LLVM on PATH)
-pwsh ci/package.ps1 -Exe target/release/ios-screen-mirror.exe   # setup.exe + portable zip + SHA256SUMS.txt in dist/
+pwsh ci/package.ps1 -Exe target/release/ios-screen-mirror.exe   # development package (0.0.1-local) in dist/
 ```
 
+- There are two package kinds (design §15.1.1). **Development packages** (default; version `<ver>-ci.<run>` in CI, `<ver>-local` locally) have an installer that logs to `%TEMP%\ios-screen-mirror-setup.log` and says "development build". **Release packages** (`ci/package.ps1 -Release`) have exactly the workspace version and write no log; only `release.yml` builds them, and only a pushed `v*` tag publishes them. Installer diagnostics go through the `DEVLOG` macro only, never ad-hoc temporary code.
 - Packaging downloads the NSIS version and UAC plug-in pinned in `installer/plugins.lock` (SHA-256 checked) into `.ci-tools/`. On macOS it uses Homebrew's `makensis` of the same version instead. `ci/install-test.ps1` really installs and uninstalls; run it only on a disposable Windows VM.
 
 - When the C toolchain for the target is missing (e.g. `cargo check` for MSVC from macOS) or `ISM_SKIP_NATIVE` is set, build scripts skip the C build and set `cfg(ism_no_fairplay)` / `cfg(ism_no_fdk)`. The code then compiles and returns an *unavailable* error at runtime.
@@ -255,7 +256,7 @@ pwsh ci/package.ps1 -Exe target/release/ios-screen-mirror.exe   # setup.exe + po
 - Write each entry as one line in **English** (like code and logs), past tense, from the user's point of view: say what changed and the visible symptom, not the function name. Reference the design-doc section (`§4.5`) when the change touches specified behaviour, and the PR or issue when one exists.
 - Mark breaking changes with a leading **`BREAKING:`** and say what the user has to do (for example, a config `schema_version` bump, a removed CLI flag, or a changed data location).
 - Never edit the entries of a released version. Correct mistakes with a new entry under `[Unreleased]`.
-- **Releasing:** rename `[Unreleased]` to `## [x.y.z] - YYYY-MM-DD` (ISO date), add a fresh empty `[Unreleased]` above it, update the comparison links at the bottom, bump `version` in the workspace `Cargo.toml` to match, and tag the commit `vx.y.z`. Release notes for the installer and the GitHub release are copied from that section.
+- **Releasing:** rename `[Unreleased]` to `## [x.y.z] - YYYY-MM-DD` (ISO date), add a fresh empty `[Unreleased]` above it, update the comparison links at the bottom, bump `version` in the workspace `Cargo.toml` to match (and refresh `Cargo.lock`). Land this release commit on `main` through a squash-merged PR, then push the tag `vx.y.z` on the resulting `main` commit — **the tag is the only way a release package is published** (design §15.1.1). It starts `release.yml`, which checks all of the above, builds a release package and creates a draft GitHub release; a maintainer publishes it after the manual checklist in its body. Release notes for the installer and the GitHub release are copied from that section.
 - Before 1.0.0, a minor bump (`0.x.0`) may contain breaking changes; patch bumps (`0.0.x` / `0.x.y`) must not.
 
 ---

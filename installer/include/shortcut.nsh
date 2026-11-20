@@ -37,12 +37,11 @@ Function CreateAppShortcut
     CreateShortcut "$0" "$1" "" "$1" 0 SW_SHOWNORMAL "" "$(ShortcutDesc)"
 
     System::Call 'ole32::CoCreateInstance(g "${CLSID_ShellLink}", p 0, i 1, g "${IID_IShellLinkW}", *p 0 r2) i .r3'
-    ${TRACE} "shortcut cocreate hr=$3 p=$2"
     ${If} $3 = 0
         System::Call '$2->0(g "${IID_IPersistFile}", *p 0 r4) i .r3' ; QueryInterface
         ${If} $3 = 0
             System::Call '$4->5(w r0, i 2) i .r3' ; IPersistFile::Load(STGM_READWRITE)
-            ${TRACE} "shortcut load hr=$3"
+            ${DEVLOG} "shortcut $0: load hr=$3"
             ${If} $3 = 0
                 System::Call '$2->0(g "${IID_IPropertyStore}", *p 0 r5) i .r3'
                 ${If} $3 = 0
@@ -51,7 +50,7 @@ Function CreateAppShortcut
                     System::Call '*(&w64 "${APP_USER_MODEL_ID}") p .r7'
                     System::Call '*(&i2 ${VT_LPWSTR}, &i2 0, &i2 0, &i2 0, p r7, i 0) p .r3'
                     System::Call '$5->6(p r6, p r3) i .r8' ; IPropertyStore::SetValue
-                    ${TRACE} "shortcut setvalue hr=$8"
+                    ${DEVLOG} "shortcut $0: set AppUserModelID hr=$8"
                     ${If} $8 = 0
                         System::Call '$5->7() i .r8' ; Commit
                     ${EndIf}

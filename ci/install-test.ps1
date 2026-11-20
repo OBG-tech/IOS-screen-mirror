@@ -13,7 +13,9 @@
   entry, autostart, firewall group, shortcuts and their AppUserModelID,
   install directory, user data):
 
-    I1  setup /S, fresh install           exit 0; §15.6 state; no autostart, no desktop shortcut, not started
+    I1  setup /S, fresh install           exit 0; §15.6 state; no autostart, no desktop shortcut, not started;
+                                          development package: installer log written; release package
+                                          (-Release): no installer log (design §15.1)
     I2  smoke test on the installed exe   ci/smoke.ps1 passes, install kind "installed"
     I4  setup /S again -> repair          exit 0; deleted files, registry value and shortcut are back
     I5  newer setup /S while running      program closed over IPC (exit 0); same dir; Version updated;
@@ -34,7 +36,8 @@
   zip's payload with ci/package.ps1 -VersionOverride; its version is the
   package version with the patch number raised by one and pre-release
   `ci.next` (0.0.1-ci.42 -> 0.0.2-ci.next, 0.0.1 -> 0.0.2-ci.next), which is
-  newer than the tested version in both CI and release builds.
+  newer than the tested version in both CI and release builds. It is the same
+  kind of package (development or -Release) as the one under test.
 
   Uninstalls run like NSIS does internally, from a copy of uninstall.exe with
   `_?=<install dir>`, so that the real exit code can be checked.
@@ -47,6 +50,8 @@ param(
     [Parameter(Mandatory)] [string] $Setup,
     [Parameter(Mandatory)] [string] $Zip,
     [Parameter(Mandatory)] [string] $Version,
+    # The files are a release package (ci/package.ps1 -Release): no installer log.
+    [switch] $Release,
     [string] $WorkDir = (Join-Path ([IO.Path]::GetTempPath()) "ism-install-$PID"),
     [switch] $ThisMachineIsDisposable
 )
@@ -72,6 +77,8 @@ $StartLnk = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\$A
 $DesktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) "$App.lnk"
 $DataRoaming = Join-Path $env:APPDATA $App
 $DataLocal = Join-Path $env:LOCALAPPDATA $App
+# Installer log, written by development packages only (installer DEV_BUILD).
+$SetupLog = Join-Path $env:TEMP "$App-setup.log"
 $PipeName = "$App-" + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 # Sorted like Get-Files, so the two lists compare element by element.
 $ExpectedFiles = @($AppExe, 'uninstall.exe', 'LICENSES\fdk-aac-NOTICE.txt', 'LICENSES\playfair-GPL-3.0.txt' | Sort-Object)
@@ -97,16 +104,12 @@ function Invoke-Exe([string]$Path, [string]$Arguments, [int]$TimeoutS = 300) {
     $psi.UseShellExecute = $false
     Write-Host "> `"$Path`" $Arguments"
     $started = Get-Date
-    $trace = Join-Path $env:TEMP 'ism-setup-trace.log'
-    Remove-Item -Force $trace -ErrorAction SilentlyContinue
+    Remove-Item -Force $SetupLog -ErrorAction SilentlyContinue
     $p = [Diagnostics.Process]::Start($psi)
     if (-not $p.WaitForExit($TimeoutS * 1000)) { $p.Kill($true); Fail "$Path $Arguments did not finish within $TimeoutS s" }
     Write-Host "  exit code $($p.ExitCode)"
     if ($p.ExitCode -lt 0) { Write-CrashInfo $p.ExitCode $started }
-    elseif ($p.ExitCode -ne 0 -and (Test-Path $trace)) {
-        Write-Host '  --- installer trace ---'
-        Get-Content $trace -TotalCount 60 | ForEach-Object { Write-Host "  $_" }
-    }
+    elseif ($p.ExitCode -ne 0) { Write-SetupLog }
     return $p.ExitCode
 }
 # A negative exit code is an NTSTATUS such as 0xC0000005: print what Windows
@@ -116,12 +119,14 @@ function Write-CrashInfo([int]$Code, [datetime]$Since) {
     $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1001; StartTime = $Since.AddSeconds(-5) } -ErrorAction SilentlyContinue)
     foreach ($e in $events) { Write-Host "  --- event $($e.Id) ($($e.ProviderName)) ---`n$($e.Message)" }
     if (-not $events.Count) { Write-Host '  no Application Error event recorded' }
-    $trace = Join-Path $env:TEMP 'ism-setup-trace.log'
-    if (Test-Path $trace) {
-        Write-Host '  --- installer trace ---'
-        Get-Content $trace -TotalCount 60 | ForEach-Object { Write-Host "  $_" }
-    }
+    Write-SetupLog
     Write-Host "  state after the crash: $(Format-Snapshot (Get-Snapshot $DefaultDir))"
+}
+function Write-SetupLog {
+    if (Test-Path $SetupLog) {
+        Write-Host '  --- installer log ---'
+        Get-Content $SetupLog -TotalCount 60 | ForEach-Object { Write-Host "  $_" }
+    }
 }
 function Invoke-Setup([string]$Path, [string]$Arguments) { Invoke-Exe $Path $Arguments }
 # Run the uninstaller from a copy, as NSIS itself does, but waiting for it.
@@ -263,7 +268,7 @@ try {
     $core = ($Version -split '[-+]', 2)[0] -split '\.'
     $Next = '{0}.{1}.{2}-ci.next' -f $core[0], $core[1], ([int]$core[2] + 1)
     & (Join-Path $PSScriptRoot 'package.ps1') -Exe (Join-Path $top $AppExe) -Licenses (Join-Path $top 'LICENSES') `
-        -VersionOverride $Next -OutDir (Join-Path $WorkDir 'next')
+        -VersionOverride $Next -Release:$Release -OutDir (Join-Path $WorkDir 'next')
     $NextSetup = Join-Path $WorkDir "next/$App-$Next-windows-x64-setup.exe"
     if (-not (Test-Path $NextSetup)) { Fail "next-version installer not built: $NextSetup" }
 
@@ -274,6 +279,12 @@ try {
     Check 'I1' ($null -eq $s.Run) 'no autostart entry by default'
     Check 'I1' ($null -eq $s.Desktop) 'no desktop shortcut by default'
     Check 'I1' (@(Get-AppProcesses (Join-Path $DefaultDir $AppExe)).Count -eq 0) 'program not started by a silent install'
+    if ($Release) {
+        Check 'I1' (-not (Test-Path $SetupLog)) "release package writes no installer log ($SetupLog)"
+    }
+    else {
+        Check 'I1' ((Test-Path $SetupLog) -and (Select-String -Quiet -SimpleMatch -Path $SetupLog "installed $Version")) "development package logs to $SetupLog"
+    }
     Pass 'I1' 'fresh silent install' "$DefaultDir, version $Version, $($s.Firewall.Count) firewall rule(s)"
 
     # ---- I2 ----------------------------------------------------------------

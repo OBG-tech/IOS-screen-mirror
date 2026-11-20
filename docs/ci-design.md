@@ -17,6 +17,7 @@
 | 2026-11-19 | 记录 CI 接入时对接收端代码的修复（fmt、clippy、MSRV 1.88） |
 | 2026-11-19 | 按 CI-1 实现同步：检查逻辑改为 `ci/` 下的 bash / PowerShell 脚本（不再使用 `xtask` crate）；C1、C3 改为不修改产品代码的实现方式，C2 延后；记录实测 MSRV 为 1.88 与接收端代码的待修复项 |
 | 2026-11-20 | 按 CI-2 实现同步：NSIS 3.13 + UAC 插件 0.2.4c 钉在 `installer/plugins.lock`；「下一版本」安装包的版本规则；卸载测试从副本运行以取得退出码；`release.yml` 的 verify 增加 CHANGELOG 检查；新增退出码 4 |
+| 2026-11-20 | 区分发布包与开发包（§15.1.1）：`ci/package.ps1 -Release`、`_package.yml` 的 `release` 输入；开发包写安装日志，发布包不写，去掉临时调试代码；workspace 版本带预发布标识时也能打包；verify 检查 CHANGELOG 日期与对比链接；`release` job 重跑时更新已有草稿 |
 
 ---
 
@@ -226,7 +227,10 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 | `ios-screen-mirror-<ver>-windows-x64-portable.zip` | 顶层目录 `ios-screen-mirror-<ver>\`，内含 `ios-screen-mirror.exe`、`LICENSES\`、`README.txt`（中英文简要说明，含 SmartScreen 提示，§15.4） |
 | `SHA256SUMS.txt` | 上面两个文件的 SHA-256，格式与 `sha256sum` 输出一致（`<hash>  <文件名>`），可直接 `sha256sum -c` |
 
-- PR / main 上产出的版本号为 `<workspace 版本>-ci.<run_number>`（例如 `0.0.1-ci.42`），只作为 artifact 保留 14 天，不进入 Release。安装包中写入注册表的 `Version`（§15.6）对 CI 构建同样使用该值。
+- 两类包（§15.1.1）：
+  - **开发包**（`ci/package.ps1` 默认，`-PreRelease <标识>`，本地默认 `local`）：PR / main 上产出的版本号为 `<workspace 版本>-ci.<run_number>`（例如 `0.0.1-ci.42`），只作为 artifact 保留 14 天，不进入 Release。以 `makensis -DDEV_BUILD` 构建：安装 / 卸载程序写 `%TEMP%\ios-screen-mirror-setup.log`，界面标注 development build。
+  - **发布包**（`ci/package.ps1 -Release [-Tag vX.Y.Z]`，只由 `release.yml` 使用）：版本号就是 workspace 版本（可以本身带预发布标识，如 `0.1.0-rc.1`），不定义 `DEV_BUILD`，不写任何日志。只有 tag 触发的运行会把它发布（本文 §8）。`-Release` 不能与 `-PreRelease` 同用，`-Tag` 只能与 `-Release` 同用。
+- 安装包中写入注册表的 `Version`（§15.6）就是包的版本号，两类包相同处理。`ci/package.ps1` 在 `$GITHUB_OUTPUT` 中输出 `kind=dev|release`。
 
 ### 6.2 NSIS 构建
 
@@ -238,7 +242,7 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 
 ### 6.3 版本号一致性
 
-`ci/package.ps1` 在打包前检查：workspace `version` = exe 的 `VERSIONINFO` = 传给 NSIS 的版本 =（release 时）tag 去掉 `v` 后的值。任一不一致即失败。
+`ci/package.ps1` 在打包前检查：workspace `version` = exe 的 `VERSIONINFO`；包的版本由 workspace 版本得出（发布包相同，开发包追加预发布标识），发布包带 `-Tag` 时还要求 tag 去掉 `v` 后等于包的版本。任一不一致即失败。NSIS 的数字版本资源（`VIProductVersion`）取版本号中预发布标识之前的 `x.y.z`，因此 workspace 版本本身带预发布标识（`0.1.0-rc.1`）时同样可以打包。
 
 ---
 
@@ -254,7 +258,7 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 
 | # | 用例 | 通过条件 |
 | --- | --- | --- |
-| I1 | `setup.exe /S` 全新安装 | 退出码 0；快照与 §15.6 一致（注册表各值、开始菜单快捷方式及其 AppUserModelID、防火墙规则组存在且限定程序路径与 `LocalSubnet`）；默认不写自启、不建桌面快捷方式；静默模式默认不启动程序 |
+| I1 | `setup.exe /S` 全新安装 | 退出码 0；快照与 §15.6 一致（注册表各值、开始菜单快捷方式及其 AppUserModelID、防火墙规则组存在且限定程序路径与 `LocalSubnet`）；默认不写自启、不建桌面快捷方式；静默模式默认不启动程序；开发包写出 `%TEMP%\ios-screen-mirror-setup.log`，发布包（`-Release`）不写（§15.1.1） |
 | I2 | 对已安装的 exe 运行本文 §5.2 冒烟测试 | 全部通过，状态中的安装方式为「安装版」 |
 | I3 | `/S /AUTOSTART=1 /DESKTOPSHORTCUT=1 /D=C:\测试 目录\ism`（含空格和中文） | 安装到该目录；自启项与桌面快捷方式指向该目录下的 exe |
 | I4 | 同版本再次 `/S` → 修复 | 退出码 0，文件与注册表被重建 |
@@ -274,7 +278,7 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 
 ### 8.1 触发
 
-- 推送 tag `v*.*.*`（tag 必须指向 `main` 上的提交，workflow 中校验 `git merge-base --is-ancestor`）。
+- 推送 tag `v*.*.*`（tag 必须指向 `main` 上的提交，workflow 中校验 `git merge-base --is-ancestor`）。**这是发布包唯一的发布途径**（§15.1.1）。PR 一律 squash 合并，tag 打在发布 PR 合入后 `main` 上的那个提交，而不是 PR 分支上的提交（后者不在 `main` 上，verify 会失败）。
 - `workflow_dispatch`，参数 `dry_run`（默认 `true`）：执行全部步骤但不创建 Release，产物作为 artifact 保留，用于发布前演练。
 
 ### 8.2 流程
@@ -285,10 +289,10 @@ verify ──► build (windows-2022) ──► package + install-test (_package
 
 | Job | 内容 |
 | --- | --- |
-| `verify` | `ci/release-verify.sh`：tag = `v` + workspace 版本；`Cargo.lock` 无改动（`cargo metadata --locked`）；tag 指向 main；`CHANGELOG.md` 中有 `## [<版本>]` 一节（AGENTS.md §6.6 的发布步骤）；不在 tag 上时只允许 dry run |
+| `verify` | `ci/release-verify.sh`：tag = `v` + workspace 版本；`Cargo.lock` 无改动（`cargo metadata --locked`）；tag 指向 main；`CHANGELOG.md` 中有 `## [<版本>] - YYYY-MM-DD` 一节与 `[<版本>]: https://…` 对比链接（AGENTS.md §6.6 的发布步骤）；不在 tag 上时只允许 dry run |
 | `build` | 与 `ci.yml` 的 `windows` job 相同的全部步骤（clippy、测试、release 构建、`pe-check`、冒烟），**不使用 Rust 构建缓存**（发布构建从干净状态开始，避免缓存污染） |
-| `package` | 调用 `_package.yml`，版本号为正式版本（不加 `-ci` 后缀），执行本文 §7 全部安装测试 |
-| `release` | 仅 tag 推送（或在 tag 上手动运行且关闭 `dry_run`）时运行。权限 `contents: write`。下载三个文件，再校验一次 `SHA256SUMS.txt`，用 `gh release create --draft --verify-tag` 创建 **草稿** Release（版本带预发布标识时同时标为 pre-release），附加三个文件；正文由 `ci/release-notes.sh` 生成：CHANGELOG 中该版本一节、变更摘要（Conventional Commits 自上一个 tag 起的 `feat` / `fix`）、SHA-256、「未签名，SmartScreen 会提示」说明、人工测试矩阵的勾选清单 |
+| `package` | 调用 `_package.yml`（`release: true`）构建**发布包**（§15.1.1：版本号为正式版本、不加 `-ci` 后缀，无安装日志），执行本文 §7 全部安装测试 |
+| `release` | 仅 tag 推送（或在 tag 上手动运行且关闭 `dry_run`）时运行。权限 `contents: write`。下载三个文件，再校验一次 `SHA256SUMS.txt`，用 `gh release create --draft --verify-tag` 创建 **草稿** Release（版本带预发布标识时同时标为 pre-release），附加三个文件；重跑时若该 tag 的草稿已存在则替换其文件与正文，已发布的 Release 绝不改动（报错，需要打新版本）；正文由 `ci/release-notes.sh` 生成：CHANGELOG 中该版本一节、变更摘要（Conventional Commits 自上一个 tag 起的 `feat` / `fix`）、SHA-256、「未签名，SmartScreen 会提示」说明、人工测试矩阵的勾选清单 |
 
 三个发布文件同时作为 artifact 保留 30 天（dry run 的产物也在这里）。
 

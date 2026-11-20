@@ -10,25 +10,35 @@
 
   The exe is never rebuilt: what was tested is what ships.
 
-  Version (ci-design §6.1, §6.3):
-    default          the workspace version (release)
-    -PreRelease X    <workspace version>-X, e.g. -PreRelease ci.42 -> 0.0.1-ci.42
-    -Tag vX.Y.Z      release check: the tag must be "v" + the package version
-  Before packaging, workspace version = exe VERSIONINFO = core of the package
-  version (= tag without "v") must hold, or the script fails.
+  Two kinds of package (design §15.1, ci-design §6.1):
+    development (default)  version <workspace version>-<PreRelease>, e.g.
+                           -PreRelease ci.42 -> 0.0.1-ci.42 (default "local");
+                           the installer writes %TEMP%\ios-screen-mirror-setup.log
+                           and says "development build" (makensis -DDEV_BUILD).
+    -Release               version = the workspace version, exactly (it may be
+                           a pre-release such as 0.1.0-rc.1); no installer log.
+                           Only release.yml builds these, and only a v* tag
+                           publishes them. -Tag vX.Y.Z checks the tag is
+                           "v" + the version; without -Tag (dry run on a
+                           branch) nothing can be published from the files.
+  Workspace version = exe VERSIONINFO must hold (on Windows), or the script
+  fails.
 
-  -VersionOverride builds only a setup.exe with an arbitrary version and skips
-  the VERSIONINFO check; ci/install-test.ps1 uses it for the "next version"
-  package of the upgrade / downgrade tests (ci-design §7).
+  -VersionOverride builds only a setup.exe of the chosen kind with an
+  arbitrary version and skips the VERSIONINFO check; ci/install-test.ps1 uses
+  it for the "next version" package of the upgrade / downgrade tests
+  (ci-design §7).
 
   In GitHub Actions the paths are written to $GITHUB_OUTPUT as `version`,
-  `setup`, `zip`, `sums` and `dir`.
+  `kind` (dev | release), `setup`, `zip`, `sums` and `dir`.
 
 .EXAMPLE
   pwsh ci/package.ps1 -Exe target/release/ios-screen-mirror.exe -PreRelease ci.42
+  pwsh ci/package.ps1 -Exe target/release/ios-screen-mirror.exe -Release -Tag v0.0.1
 #>
 param(
     [Parameter(Mandatory)] [string] $Exe,
+    [switch] $Release,
     [string] $PreRelease,
     [string] $Tag,
     [string] $VersionOverride,
@@ -63,25 +73,27 @@ function Get-IpcProtocolVersion {
 $Exe = (Resolve-Path $Exe).Path
 $ws = Get-ManifestVersion
 
+$Kind = if ($Release) { 'release' } else { 'dev' }
+if ($Release -and $PreRelease) { Fail '-Release and -PreRelease cannot be combined: a release package has exactly the workspace version' }
+if ($Tag -and -not $Release) { Fail '-Tag needs -Release: development packages are never published from a tag' }
+
 if ($VersionOverride) {
     $Version = $VersionOverride
 }
-elseif ($PreRelease) {
-    $Version = "$ws-$PreRelease"
-}
-else {
+elseif ($Release) {
     $Version = $ws
 }
+else {
+    if (-not $PreRelease) { $PreRelease = 'local' }
+    $Version = "$ws-$PreRelease"
+}
 if ($Version -notmatch $SemVer) { Fail "package version '$Version' is not SemVer" }
+# Numeric x.y.z for the version resource (a pre-release has no place there).
 $core = ($Version -split '[-+]', 2)[0]
 
-Write-Step "packaging $AppName $Version"
+Write-Step "packaging $AppName $Version ($Kind package)"
 if (-not $VersionOverride) {
-    if ($core -ne $ws) { Fail "package version $Version does not match the workspace version $ws" }
-    if ($Tag) {
-        if ($PreRelease) { Fail '-Tag and -PreRelease cannot be combined' }
-        if ($Tag -ne "v$Version") { Fail "tag $Tag does not match the package version (expected v$Version)" }
-    }
+    if ($Tag -and $Tag -ne "v$Version") { Fail "tag $Tag does not match the package version (expected v$Version)" }
     if ($IsWindows) {
         $vi = [Diagnostics.FileVersionInfo]::GetVersionInfo($Exe)
         if ($vi.ProductVersion -ne $ws) { Fail "exe ProductVersion is '$($vi.ProductVersion)', workspace version is $ws" }
@@ -133,9 +145,11 @@ try {
         "-DUAC_DIR=$($tools.UacDir)",
         "-DICON=$icon",
         "-DIPC_PROTOCOL_VERSION=$(Get-IpcProtocolVersion)",
-        "-DINSTALLER_DIR=$(Join-Path $script:Root 'installer')",
-        $nsi
+        "-DINSTALLER_DIR=$(Join-Path $script:Root 'installer')"
     )
+    # Development packages only: installer log + "development build" label.
+    if (-not $Release) { $nsisArgs += '-DDEV_BUILD' }
+    $nsisArgs += $nsi
     if (Test-Path $setup) { Remove-Item -Force $setup }
     # The macOS build of makensis rejects UTF-8 scripts under the C locale.
     $env:LC_ALL = 'en_US.UTF-8'
@@ -170,13 +184,13 @@ finally {
     if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 }
 
-$md = @("### Package $Version", '', '| File | Size |', '| --- | --- |')
+$md = @("### Package $Version ($Kind)", '', '| File | Size |', '| --- | --- |')
 foreach ($f in $setup, $zip, $sums) {
     if (Test-Path $f) { $md += ('| `{0}` | {1:N0} KB |' -f (Split-Path -Leaf $f), ((Get-Item $f).Length / 1KB)) }
 }
 Add-Summary ($md -join "`n")
 if ($env:GITHUB_OUTPUT) {
-    $out = @("version=$Version", "setup=$setup", "dir=$OutDir")
+    $out = @("version=$Version", "kind=$Kind", "setup=$setup", "dir=$OutDir")
     if (-not $VersionOverride) { $out += "zip=$zip", "sums=$sums" }
     Add-Content -Path $env:GITHUB_OUTPUT -Value $out -Encoding utf8
 }
