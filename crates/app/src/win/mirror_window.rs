@@ -4,7 +4,10 @@
 //! forwards size / visibility changes.
 
 use super::events::{EventSender, UiEvent};
-use super::util::{fit_80, monitor_rect, set_state, state, take_state, work_area, SendHwnd, Wide};
+use super::util::{
+    fit_80, load_icon, monitor_rect, set_state, state, take_state, work_area, AppIcon, SendHwnd,
+    Wide,
+};
 use super::video::RenderMsg;
 use crossbeam_channel::Sender;
 use i18n::{Key, Lang};
@@ -46,7 +49,9 @@ fn register() {
             lpfnWndProc: Some(wndproc),
             hInstance: hinst.into(),
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
-            hIcon: LoadIconW(None, IDI_APPLICATION).unwrap_or_default(),
+            // Class icons live as long as the process; never destroyed.
+            hIcon: load_icon(AppIcon::Product, false),
+            hIconSm: load_icon(AppIcon::Product, true),
             lpszClassName: CLASS,
             ..Default::default()
         };

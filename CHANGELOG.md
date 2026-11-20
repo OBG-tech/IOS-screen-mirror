@@ -10,10 +10,12 @@ Contributor rules for this file are in [AGENTS.md §6.6](AGENTS.md#66-changelog-
 
 ### Added
 
+- Added the project icon and its idle (grey), warning (yellow badge) and error (red badge) variants as transparent PNGs, plus multi-resolution Windows ICOs for tray and menu use.
 - AirPlay screen-mirroring receiver for Windows 10 1809+ / Windows 11 x64 (v0.0.1 scope, see `docs/v0.0.1-design.md`): mDNS discovery, pair-setup / pair-verify / FairPlay handshake, H.264 and H.265 hardware decoding, AAC-ELD audio over WASAPI with hot device switching, on-screen PIN pairing, tray icon, egui settings window and zh-CN / en-US UI.
 
 ### Changed
 
+- The tray icon, the mirror window, the settings window (title bar and taskbar) and `ios-screen-mirror.exe` in Explorer now show the product icon instead of the generic Windows application and information icons. The tray icon shows each state distinctly: grey when idle, colour while mirroring, a yellow exclamation badge for warnings and a red one for errors (§8.1).
 - Starting the program now opens the settings window as well as the tray icon. Autostart at sign-in passes the new `--tray` flag and stays in the tray; an existing autostart entry is updated on the next start (§8.2).
 - Building from source now requires Rust 1.95 or newer (`rust-version` in `Cargo.toml`). The locked dependencies already needed 1.88, so 1.80 could not build the project; the AES library (aes 0.9) needs 1.89 and the settings window's GUI library (eframe 0.37) needs 1.95.
 

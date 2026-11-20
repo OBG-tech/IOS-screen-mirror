@@ -6,13 +6,52 @@ use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
     MONITOR_DEFAULTTOPRIMARY,
 };
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Controls::{LoadIconMetric, LIM_LARGE, LIM_SMALL};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowLongPtrW, SetWindowLongPtrW, GWLP_USERDATA, WM_APP,
+    GetWindowLongPtrW, SetWindowLongPtrW, GWLP_USERDATA, HICON, IDI_APPLICATION, IDI_ERROR,
+    IDI_WARNING, WM_APP,
 };
 
 pub const WM_APP_EVENT: u32 = WM_APP + 1;
 pub const WM_APP_TRAY: u32 = WM_APP + 2;
 pub const WM_APP_ACTIVATE: u32 = WM_APP + 3;
+
+/// Icons embedded by `res/app.rc`; the value is the resource ID.
+#[derive(Debug, Clone, Copy)]
+pub enum AppIcon {
+    /// `assets/icon.ico`: the colour product icon (exe, windows, mirroring).
+    Product = 1,
+    /// `assets/icon-error.ico`: product icon with a red exclamation badge.
+    Error = 2,
+    /// `assets/icon-idle.ico`: grey product icon.
+    Idle = 3,
+    /// `assets/icon-warning.ico`: product icon with a yellow exclamation badge.
+    Warning = 4,
+}
+
+/// Load an embedded icon at the system small (tray, caption) or large
+/// (Alt+Tab) size for the current DPI, falling back to the matching stock
+/// icon when the resource is missing. Both paths go through
+/// `LoadIconMetric`, which always returns a new, non-shared icon, so the
+/// caller owns the result and must `DestroyIcon` it unless it lives for the
+/// whole process. Returns a null handle if even the fallback fails.
+pub fn load_icon(icon: AppIcon, small: bool) -> HICON {
+    let lims = if small { LIM_SMALL } else { LIM_LARGE };
+    let fallback = match icon {
+        AppIcon::Product | AppIcon::Idle => IDI_APPLICATION,
+        AppIcon::Warning => IDI_WARNING,
+        AppIcon::Error => IDI_ERROR,
+    };
+    unsafe {
+        let hinst = GetModuleHandleW(None).ok().map(Into::into);
+        // MAKEINTRESOURCEW(id)
+        let id = PCWSTR(icon as usize as *const u16);
+        LoadIconMetric(hinst, id, lims)
+            .or_else(|_| LoadIconMetric(None, fallback, lims))
+            .unwrap_or_default()
+    }
+}
 
 pub struct Wide(pub Vec<u16>);
 

@@ -1,10 +1,16 @@
 //! Embeds the Windows resources (§15.4): VERSIONINFO and the application
-//! manifest (asInvoker, Per-Monitor V2 DPI, Windows 10/11, Common Controls v6).
+//! manifest (asInvoker, Per-Monitor V2 DPI, Windows 10/11, Common Controls v6)
+//! and the icons from `assets/` (`icon.ico`, `icon-idle.ico`, `icon-warning.ico`,
+//! `icon-error.ico`).
 //! On non-Windows hosts without a resource compiler this is a no-op.
 
 fn main() {
     println!("cargo:rerun-if-changed=res/app.rc");
     println!("cargo:rerun-if-changed=res/app.manifest");
+    println!("cargo:rerun-if-changed=../../assets/icon.ico");
+    println!("cargo:rerun-if-changed=../../assets/icon-error.ico");
+    println!("cargo:rerun-if-changed=../../assets/icon-idle.ico");
+    println!("cargo:rerun-if-changed=../../assets/icon-warning.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
