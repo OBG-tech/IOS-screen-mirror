@@ -102,7 +102,9 @@ Function ${un}IpcShutdown
                 System::Call '*$3(p .r4)' ; TOKEN_USER.User.Sid
                 System::Call 'advapi32::ConvertSidToStringSidW(p r4, *p 0 .r5) i .r0'
                 ${If} $0 <> 0
-                    System::Call '*$5(&w${NSIS_MAX_STRLEN} .r6)'
+                    ; Not '*$5(&w...)': that copies the full width and can
+                    ; read past the end of the small LocalAlloc block.
+                    System::Call 'kernel32::lstrcpynW(w .r6, p r5, i ${NSIS_MAX_STRLEN})'
                     System::Call 'kernel32::LocalFree(p r5)'
                 ${EndIf}
             ${EndIf}
@@ -178,17 +180,16 @@ Function ${un}AppProcesses
     ${TRACE} "enum ret=$0 bytes=$2"
     ${If} $0 <> 0
         IntOp $2 $2 / 4
+        ; Never walk past the buffer, whatever the call reported.
+        ${IfThen} $2 > 16384 ${|} StrCpy $2 16384 ${|}
         StrCpy $3 0
         ${While} $3 < $2
             IntOp $4 $3 * 4
             IntPtrOp $6 $1 + $4
-            ${TRACE} "enum $3/$2 at $6"
             System::Call '*$6(i .r5)'
-            ${TRACE} "pid $5"
             ; PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE
             System::Call 'kernel32::OpenProcess(i 0x101001, i 0, i r5) p .r7'
             ${If} $7 P<> 0
-                ${TRACE} "query $5 h=$7 r8=$8"
                 System::Call 'kernel32::QueryFullProcessImageNameW(p r7, i 0, w .r9, *i ${NSIS_MAX_STRLEN} .r8) i .r0'
                 ${If} $0 <> 0
                 ${AndIf} $9 == "$INSTDIR\${APP_EXE}" ; case-insensitive

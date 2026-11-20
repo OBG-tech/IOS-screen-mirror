@@ -112,8 +112,8 @@ function Write-CrashInfo([int]$Code, [datetime]$Since) {
     if (-not $events.Count) { Write-Host '  no Application Error event recorded' }
     $trace = Join-Path $env:TEMP 'ism-setup-trace.log'
     if (Test-Path $trace) {
-        Write-Host '  --- installer trace (last 40 lines) ---'
-        Get-Content $trace -Tail 40 | ForEach-Object { Write-Host "  $_" }
+        Write-Host '  --- installer trace ---'
+        Get-Content $trace -TotalCount 60 | ForEach-Object { Write-Host "  $_" }
     }
     Write-Host "  state after the crash: $(Format-Snapshot (Get-Snapshot $DefaultDir))"
 }
