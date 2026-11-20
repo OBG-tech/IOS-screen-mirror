@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # Decide which CI jobs are needed (ci-design §4.2 `changes` job).
 #
-# Prints `build=true|false` (and appends it to $GITHUB_OUTPUT when set):
-#   false when the tree has no Cargo workspace yet, or when every changed
-#   file is documentation; true otherwise (and whenever the diff cannot be
-#   computed, to stay on the safe side).
+# Prints `build=true|false` and `package=true|false` (and appends them to
+# $GITHUB_OUTPUT when set):
+#   build    false when the tree has no Cargo workspace yet, or when every
+#            changed file is documentation; true otherwise (and whenever the
+#            diff cannot be computed, to stay on the safe side).
+#   package  true when packaging inputs changed: installer/, the packaging
+#            scripts, the exe resources and icons, the workspace version
+#            (Cargo.toml) or the license collection (ci-design §4.2). Pushes
+#            to main package regardless (decided in ci.yml).
 #
 # Usage: ci/changes.sh <base-ref-or-sha>
 #   pull_request:      base = github.event.pull_request.base.sha
@@ -14,8 +19,13 @@
 source "$(dirname "$0")/lib.sh"
 
 emit() {
+    local package="${2:-$1}"
     echo "build=$1"
-    [[ -n "${GITHUB_OUTPUT:-}" ]] && echo "build=$1" >>"$GITHUB_OUTPUT"
+    echo "package=$package"
+    if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+        echo "build=$1" >>"$GITHUB_OUTPUT"
+        echo "package=$package" >>"$GITHUB_OUTPUT"
+    fi
     exit 0
 }
 
@@ -45,7 +55,11 @@ printf '  %s\n' $files >&2
 
 # Documentation only: anything under docs/, any Markdown file, LICENSE files.
 if grep -qvE '^(docs/|LICENSES?(/|\.|$))|\.md$' <<<"$files"; then
-    emit true
+    package=false
+    if grep -qE '^(installer/|ci/(package|install-test|nsis|smoke)\.ps1$|ci/third-party\.(sh|lock)$|scripts/fetch-third-party\.|crates/app/(res/|build\.rs$)|assets/|Cargo\.toml$|\.github/workflows/(_package|ci)\.yml$)' <<<"$files"; then
+        package=true
+    fi
+    emit true "$package"
 fi
 log "documentation-only change"
 emit false

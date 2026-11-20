@@ -27,6 +27,9 @@
          warning: the settings window failing with "requires opengl 2.0+"
          (no GPU driver on the runner; same on VMs / RDP without one)
 
+  With -ExpectInstallKind, S8 also checks the reported installation kind
+  (used by ci/install-test.ps1 on the installed exe, ci-design §7 I2).
+
   S1 (--version) is not implemented yet in the program (ci-design §3 C2);
   the version is checked from VERSIONINFO by ci/pe-check.ps1 instead.
 
@@ -41,7 +44,9 @@ param(
     [string] $WorkDir = (Join-Path ([IO.Path]::GetTempPath()) "ism-smoke-$PID"),
     # Idle budget (§2); exceeding it is a warning for now.
     [double] $IdleCpuMs = 100,
-    [double] $IdleWorkingSetMb = 15
+    [double] $IdleWorkingSetMb = 15,
+    # S8 also checks the installation kind when given (ci-design §7 I2).
+    [ValidateSet('', 'installed', 'portable')] [string] $ExpectInstallKind = ''
 )
 . "$PSScriptRoot/common.ps1"
 
@@ -191,7 +196,10 @@ function Get-Status($Pipe, [string]$Phase) {
     $session = @($p.video, $p.event, $p.timing, $p.audio_data, $p.audio_control)
     if (@($session | Where-Object { $_ -ne 0 -and ($_ -lt 7000 -or $_ -gt 7199) }).Count) { FailStep 'S8' 'get_status' "session ports outside 7000-7199: $($p | ConvertTo-Json -Compress)" }
     if ($null -ne $r.status.session) { FailStep 'S8' 'get_status' 'a session is active on an idle receiver' }
-    Pass 'S8' "get_status [$Phase]" ("control {0}, problems: {1}" -f $p.control, (($r.status.problems | ForEach-Object { $_ }) -join ', '))
+    if ($ExpectInstallKind -and $r.status.install_kind -ne $ExpectInstallKind) {
+        FailStep 'S8' 'get_status' "install_kind is '$($r.status.install_kind)', expected '$ExpectInstallKind' (§15.10)"
+    }
+    Pass 'S8' "get_status [$Phase]" ("control {0}, {1}, problems: {2}" -f $p.control, $r.status.install_kind, (($r.status.problems | ForEach-Object { $_ }) -join ', '))
     return $r.status
 }
 function Stop-Main($Pipe, [string]$Phase) {

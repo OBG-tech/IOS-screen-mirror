@@ -8,6 +8,9 @@ inputs:
   third-party:
     description: Fetch and verify third_party/ (needed for anything that builds the native C code).
     default: "true"
+  rust-cache:
+    description: Restore / save the Rust build cache. Release builds pass "false" and start clean (ci-design §8.2).
+    default: "true"
 
 runs:
   using: composite
@@ -23,6 +26,7 @@ runs:
     # Restored on every run, saved only from main so PRs cannot evict
     # each other's caches (ci-design §9.1).
     - name: Rust cache
+      if: inputs.rust-cache == 'true'
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         shared-key: ${{ inputs.cache-key }}

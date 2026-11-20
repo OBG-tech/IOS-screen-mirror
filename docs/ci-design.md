@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 适用版本 | v0.0.1 起 |
-| 状态 | CI-1 已实现（`ci/`、`.github/`）；CI-2 待 M9。待确认项见本文 §11 |
+| 状态 | CI-1 已实现并在 runner 上通过；CI-2 已实现（`installer/`、`ci/package.ps1`、`ci/install-test.ps1`、`_package.yml`、`release.yml`），**尚未在 runner 上运行**。待确认项见本文 §11 |
 | 日期 | 2026-11-18 |
 | CI 平台 | GitHub Actions（仓库 `OBG-tech/IOS-screen-mirror`，私有） |
 | 关联文档 | [`v0.0.1-design.md`](v0.0.1-design.md)（下文 §n 均指该文档章节，本文自身章节写作「本文 §n」） |
@@ -16,6 +16,7 @@
 | 2026-11-18 | PR 上的 CI 改为手动触发（标签 `run-ci` / `workflow_dispatch`）；按实测重写分钟数估算 |
 | 2026-11-19 | 记录 CI 接入时对接收端代码的修复（fmt、clippy、MSRV 1.88） |
 | 2026-11-19 | 按 CI-1 实现同步：检查逻辑改为 `ci/` 下的 bash / PowerShell 脚本（不再使用 `xtask` crate）；C1、C3 改为不修改产品代码的实现方式，C2 延后；记录实测 MSRV 为 1.88 与接收端代码的待修复项 |
+| 2026-11-20 | 按 CI-2 实现同步：NSIS 3.13 + UAC 插件 0.2.4c 钉在 `installer/plugins.lock`；「下一版本」安装包的版本规则；卸载测试从副本运行以取得退出码；`release.yml` 的 verify 增加 CHANGELOG 检查；新增退出码 4 |
 
 ---
 
@@ -72,6 +73,9 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 | `ci/smoke.ps1` | 启动冒烟测试（本文 §5.2） | CI-1 |
 | `ci/package.ps1` | 生成便携版 zip、安装包、`SHA256SUMS.txt`（本文 §6） | CI-2 |
 | `ci/install-test.ps1` | 安装测试（本文 §7） | CI-2 |
+| `ci/nsis.ps1` | 下载并校验 `installer/plugins.lock` 中钉住的 NSIS 与 UAC 插件（被 `package.ps1` 引用） | CI-2 |
+| `ci/release-verify.sh` | 发布前检查（本文 §8.2 `verify`） | CI-2 |
+| `ci/release-notes.sh` | 生成草稿 Release 正文（本文 §8.2 `release`） | CI-2 |
 
 选择脚本而不是 Rust `xtask` crate：不给 workspace 增加只为 CI 存在的成员和依赖；Windows 侧需要的能力（PE 解析、命名管道、进程与网络操作）在 PowerShell 7 中都能直接调用 .NET 完成。bash 脚本兼容 macOS 自带的 bash 3.2、Linux 与 Windows 的 Git Bash；PowerShell 脚本需要 PowerShell 7（GitHub Windows runner 自带）。JSON 解析使用 `jq`（runner 自带）。
 
@@ -86,10 +90,10 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 | C1 | 确保 CI 与发布产物包含 FairPlay 与 fdk-aac，原生构建被跳过即失败 | 防止产出没有 FairPlay / 没有音频解码的 exe | **已实现，未改 build.rs**：`ci/test.sh`、`ci/build-release.ps1` 用 `--message-format=json` 输出中的 `build-script-executed` 消息检查 `airplay`、`aac-eld` 的 cfg，出现 `ism_no_*` 即失败（缓存命中的构建同样输出该消息）。原方案（`ISM_REQUIRE_NATIVE` 环境变量让 build.rs `panic!`）不再需要 |
 | C2 | 主程序新增 `--version`：输出 `ios-screen-mirror <版本> (<git 短 SHA>)` 并以 0 退出 | 冒烟测试确认版本；方便用户报问题。release 构建是 GUI 子系统，只在标准输出被重定向时才看得到输出 | **未实现**（需改产品代码与 §15.9）。在此之前版本号由 `ci/pe-check.ps1` 从 VERSIONINFO 检查，冒烟测试跳过 S1 |
 | C3 | 第三方源码除 tag 外再钉住 **commit SHA** | tag 可以被移动；发布产物必须可追溯 | **已实现，未改 fetch 脚本**：`ci/third-party.lock` 记录 tag 与 commit，`ci/third-party.sh` 先用 `git ls-remote` 校验 tag 仍指向该 commit，再调用 `scripts/fetch-third-party.sh`。升级版本时两处同时修改 |
-| C4 | `fetch-third-party` 同时整理许可证到 `third_party/LICENSES/`（`playfair-GPL-3.0.txt`、`fdk-aac-NOTICE.txt`） | §15.4 要求随附 `LICENSES\`；打包时直接复制 | CI-2 |
+| C4 | `fetch-third-party` 同时整理许可证到 `third_party/LICENSES/`（`playfair-GPL-3.0.txt`、`fdk-aac-NOTICE.txt`） | §15.4 要求随附 `LICENSES\`；打包时直接复制 | **已实现**：两个 fetch 脚本生成该目录；`ci/third-party.sh` 在缺少许可证文本时重新获取 |
 | C5 | 主进程的「数据目录」完全由 `APPDATA` / `LOCALAPPDATA` 决定（现状已如此，`Paths::from_env`），冒烟测试把它们指向临时目录，**不得**再读其他位置 | 冒烟测试互不污染、可并行 | 现状已满足 |
 | C6 | 托盘图标创建失败（例如 runner 会话中 Explorer 未就绪）时只记日志、按 `Shell_NotifyIcon` 重试策略处理，**不能**让主进程退出 | 否则冒烟测试在无托盘环境下无法进行；真实环境里 Explorer 重启时同样需要这个行为 | 现状已满足（`Tray::new` 不会失败，添加图标失败不影响主进程），待 runner 实测确认 |
-| C7 | 新增 `installer/` 下的 NSIS 脚本（M9 交付物，本文 §6.2 只规定它与 CI 的接口） | 安装包构建 | CI-2 |
+| C7 | 新增 `installer/` 下的 NSIS 脚本（M9 交付物，本文 §6.2 只规定它与 CI 的接口） | 安装包构建 | **已实现**：`installer/ios-screen-mirror.nsi`、`installer/include/`（SemVer 比较、经 IPC 关闭程序、带 AppUserModelID 的快捷方式）、`installer/lang/`（zh-CN / en-US）、便携版 `README.txt` 模板；本地用 Homebrew `makensis` 3.13 以 `/WX` 编译通过，未在 Windows 上运行 |
 
 ---
 
@@ -133,7 +137,7 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 | `lint` | ubuntu | `ci/lint.sh`：`cargo fmt --all --check`；`cargo clippy --workspace --all-targets -- -D warnings`（Linux 上只覆盖可移植代码；不编译原生 C 代码） | 2 min |
 | `test-host` | ubuntu | 获取 third_party → `cargo test --workspace --locked`。Linux 上 gcc 可以编译 playfair 与 fdk-aac，**原生代码在这里被真正测试**（AAC-ELD 解码、FairPlay 测试向量）；同时守住「可移植 crate 不得引入 Windows API」的规则（Agents.md §6.1）。`ci/test.sh` 确认原生组件被编译（本文 §3 C1）；随后 `ci/msrv.sh` | 4 min |
 | `windows` | windows-2022 | 见本文 §4.3 | 8–10 min |
-| `package`（CI-2） | windows-2022 | 仅当改动涉及 `installer/`、`ci/` 打包脚本、`crates/app/res/`、workspace 版本号，或 `push` 到 `main` 时运行；调用 `_package.yml`（本文 §6、§7） | 6 min |
+| `package`（CI-2） | windows-2022 | `push` 到 `main` 时总是运行；PR 上仅当 `ci/changes.sh` 输出 `package=true` 时运行（改动涉及 `installer/`、`ci/package.ps1` / `install-test.ps1` / `nsis.ps1` / `smoke.ps1`、third_party 获取与许可证、`crates/app/res/`、`crates/app/build.rs`、`assets/`、`Cargo.toml`（workspace 版本）、`ci.yml` / `_package.yml`）；调用 `_package.yml`（本文 §6、§7） | 6 min |
 | `ci-ok` | ubuntu | `needs` 上述全部，`if: always()`，任一 job 失败或被取消则失败；因 `build=false` 跳过视为通过 | < 10 s |
 
 - **只改文档**（`docs/**`、任意 `*.md`、`LICENSE*`）时，编译类 job（含 `lint`）全部跳过，`ci-ok` 仍会报告结果，因此分支保护只需要把 `ci-ok` 设为必需检查。只改文档的 PR 同样需要手动触发一次（耗时 ~3 分钟）。
@@ -152,7 +156,7 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 | 4 | `ci/build-release.ps1`：`cargo build --release --locked -p app` | 编译失败；原生组件未被编译；设置了 `RUSTFLAGS` |
 | 5 | `ci/pe-check.ps1 -Exe <exe>` | 见本文 §5.1 |
 | 6 | `ci/smoke.ps1 -Exe <exe>` | 见本文 §5.2 |
-| 7 | 上传 `ios-screen-mirror.exe` 为 workflow artifact（保留 7 天），失败时额外上传冒烟测试的日志目录与 crash 目录 | — |
+| 7 | 把 `ios-screen-mirror.exe` 与 `third_party/LICENSES/` 一起上传为 workflow artifact（保留 7 天），供 `package` 使用；失败时额外上传冒烟测试的日志目录与 crash 目录 | — |
 
 步骤 2–4 共用同一个 target 目录。Clippy 使用 debug profile，测试也是 debug，release 只编译一次。
 
@@ -226,10 +230,10 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 
 ### 6.2 NSIS 构建
 
-- **NSIS 版本钉住**：不依赖 runner 镜像自带的 NSIS（版本会随镜像变化）。从 NSIS 官方 SourceForge 下载固定版本的 zip，校验 SHA-256 后解压到工具缓存目录。
-- **UAC 插件**（§15.5 双进程结构）：钉住版本，zip 的 SHA-256 写在 `installer/plugins.lock` 中，构建时下载并校验；同时缓存。
+- **NSIS 版本钉住**：不依赖 runner 镜像自带的 NSIS（版本会随镜像变化）。从 NSIS 官方 SourceForge 下载固定版本的 zip（当前 3.13），校验 SHA-256 后解压到 `.ci-tools/`（`ci/nsis.ps1`，workflow 缓存该目录）。非 Windows 上（开发者本地）改用 PATH 中同版本的 `makensis`（Homebrew 的 `makensis` 3.13 附带的 stub 与插件和官方 zip 字节一致）。
+- **UAC 插件**（§15.5 双进程结构）：钉住版本（0.2.4c，zlib 许可），zip 的 SHA-256 写在 `installer/plugins.lock` 中，构建时下载并校验；同时缓存。
 - 版本号、文件名、语言等全部由 `ci/package.ps1` 通过 `makensis /D` 传入，`.nsi` 中不写死版本。
-- 构建时设置 `makensis /WX`（警告视为错误）。
+- 构建时设置 `makensis /WX`（警告视为错误）与 `/INPUTCHARSET UTF8`（脚本与语言文件为带 BOM 的 UTF-8）。唯一关闭的警告是 9000（文件名含 `setup` 会触发 Windows 安装程序检测）：§15.1 规定了 `-setup.exe` 后缀，而 NSIS 生成的清单已声明 `requestedExecutionLevel`，该检测不会生效。
 - **v0.0.1 不签名**（§15.4）。签名在发布流程中预留为独立步骤（本文 §8.3）。
 
 ### 6.3 版本号一致性
@@ -244,7 +248,9 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 
 > 快照内容：`HKLM\Software\ios-screen-mirror`、`HKLM\...\Uninstall\ios-screen-mirror`、`HKCU\...\Run\ios-screen-mirror`、防火墙规则组 `ios-screen-mirror`、所有用户开始菜单与当前用户桌面的 `.lnk`、安装目录、`%APPDATA%` / `%LOCALAPPDATA%` 下的数据目录。
 
-为测试升级和降级，`ci/package.ps1 -VersionOverride` 在同一 job 中额外构建一个版本号为 `<ver>-ci.<run>+1` 的「下一版本」安装包（只改版本号，内容相同）。
+为测试升级和降级，`ci/install-test.ps1` 用便携版 zip 中的 exe 与许可证，经 `ci/package.ps1 -VersionOverride` 在同一 job 中额外构建一个「下一版本」安装包（只改版本号，内容相同）。版本号为补丁号加一、预发布标识为 `ci.next`：`0.0.1-ci.42` → `0.0.2-ci.next`，`0.0.1` → `0.0.2-ci.next`，在 CI 与正式发布两种情况下都比被测版本新（SemVer 优先级）。
+
+卸载用例按 NSIS 内部的做法，从 `uninstall.exe` 的副本以 `_?=<安装目录>` 运行，这样脚本能等待卸载结束并取得真实退出码（直接运行 `uninstall.exe` 会立即返回）。用例的实际执行顺序为 I1、I2、I4–I8、I3、I9–I11（I3 需要先卸载才能安装到新目录）。脚本会真正改动系统并删除当前用户的数据目录，在 GitHub Actions 之外必须加 `-ThisMachineIsDisposable` 才会运行。
 
 | # | 用例 | 通过条件 |
 | --- | --- | --- |
@@ -279,10 +285,12 @@ verify ──► build (windows-2022) ──► package + install-test (_package
 
 | Job | 内容 |
 | --- | --- |
-| `verify` | tag = `v` + workspace 版本；`Cargo.lock` 无改动（`--locked`）；tag 指向 main |
+| `verify` | `ci/release-verify.sh`：tag = `v` + workspace 版本；`Cargo.lock` 无改动（`cargo metadata --locked`）；tag 指向 main；`CHANGELOG.md` 中有 `## [<版本>]` 一节（AGENTS.md §6.6 的发布步骤）；不在 tag 上时只允许 dry run |
 | `build` | 与 `ci.yml` 的 `windows` job 相同的全部步骤（clippy、测试、release 构建、`pe-check`、冒烟），**不使用 Rust 构建缓存**（发布构建从干净状态开始，避免缓存污染） |
 | `package` | 调用 `_package.yml`，版本号为正式版本（不加 `-ci` 后缀），执行本文 §7 全部安装测试 |
-| `release` | 权限 `contents: write`。下载三个文件，再校验一次 `SHA256SUMS.txt`，用 `gh release create --draft` 创建 **草稿** Release，附加三个文件；正文由模板生成：变更摘要（Conventional Commits 自上一个 tag 起的 `feat` / `fix`）、SHA-256、「未签名，SmartScreen 会提示」说明、人工测试矩阵的勾选清单 |
+| `release` | 仅 tag 推送（或在 tag 上手动运行且关闭 `dry_run`）时运行。权限 `contents: write`。下载三个文件，再校验一次 `SHA256SUMS.txt`，用 `gh release create --draft --verify-tag` 创建 **草稿** Release（版本带预发布标识时同时标为 pre-release），附加三个文件；正文由 `ci/release-notes.sh` 生成：CHANGELOG 中该版本一节、变更摘要（Conventional Commits 自上一个 tag 起的 `feat` / `fix`）、SHA-256、「未签名，SmartScreen 会提示」说明、人工测试矩阵的勾选清单 |
+
+三个发布文件同时作为 artifact 保留 30 天（dry run 的产物也在这里）。
 
 草稿由维护者在完成人工测试矩阵（§14）后手动点「Publish」。仓库为私有，Release 也只对有权限的人可见，符合 §11 的「私用 / 不对外分发」定位。
 
@@ -363,7 +371,7 @@ verify ──► build (windows-2022) ──► package + install-test (_package
 | 阶段 | 内容 | 对应里程碑 |
 | --- | --- | --- |
 | **CI-1** | `rust-toolchain.toml`、本文 §3 C1 / C3、`ci/` 脚本（lint / test / msrv / build / pe-check / smoke）、`ci.yml`（不含 `package`）、Dependabot、分支保护必需检查 `ci-ok` | **已实现**；待 runner 实测。C2 待做 |
-| **CI-2** | `installer/`（C7）、C4、`ci/package.ps1` / `ci/install-test.ps1`、`_package.yml`、`release.yml` | M9 |
+| **CI-2** | `installer/`（C7）、C4、`ci/package.ps1` / `ci/install-test.ps1`、`_package.yml`、`release.yml` | M9。**已实现**；待 runner 实测（`ci.yml` 的 `package` job 与 `release.yml` 的 dry run） |
 | **CI-3**（以后） | 自托管 Windows 硬件 runner（真实 GPU + 声卡），夜间运行：MF 硬解冒烟（喂入录制好的 H.264 / H.265 码流与 AAC-ELD 音频，不需要 iPhone）、PresentMon 性能回归、2 小时长稳；再往后接入固定的测试 iPhone 做真机发现与投屏 | M8 之后 |
 
 **接入时修复的问题**（2026-11-19，接收端代码合入 `main` 后，在 CI-1 的 PR 中修复）：
