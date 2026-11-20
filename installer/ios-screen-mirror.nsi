@@ -190,6 +190,9 @@ VIAddVersionKey /LANG=${LANG_ENGLISH} "LegalCopyright" "Private use only"
         SetErrorLevel 2
         Quit
     ${EndSwitch}
+    ; Already elevated (mode 2): the plug-in leaves its last error (1223) as
+    ; the process exit code. Nothing has failed, so start from 0.
+    SetErrorLevel 0
     SetShellVarContext all
     SetRegView 64
 !macroend
