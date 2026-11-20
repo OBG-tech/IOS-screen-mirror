@@ -97,10 +97,16 @@ function Invoke-Exe([string]$Path, [string]$Arguments, [int]$TimeoutS = 300) {
     $psi.UseShellExecute = $false
     Write-Host "> `"$Path`" $Arguments"
     $started = Get-Date
+    $trace = Join-Path $env:TEMP 'ism-setup-trace.log'
+    Remove-Item -Force $trace -ErrorAction SilentlyContinue
     $p = [Diagnostics.Process]::Start($psi)
     if (-not $p.WaitForExit($TimeoutS * 1000)) { $p.Kill($true); Fail "$Path $Arguments did not finish within $TimeoutS s" }
     Write-Host "  exit code $($p.ExitCode)"
     if ($p.ExitCode -lt 0) { Write-CrashInfo $p.ExitCode $started }
+    elseif ($p.ExitCode -ne 0 -and (Test-Path $trace)) {
+        Write-Host '  --- installer trace ---'
+        Get-Content $trace -TotalCount 60 | ForEach-Object { Write-Host "  $_" }
+    }
     return $p.ExitCode
 }
 # A negative exit code is an NTSTATUS such as 0xC0000005: print what Windows

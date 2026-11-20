@@ -167,6 +167,7 @@ VIAddVersionKey /LANG=${LANG_ENGLISH} "LegalCopyright" "Private use only"
 !macro ELEVATE
     uac_retry:
     !insertmacro UAC_RunElevated
+    ${TRACE} "RunElevated 0=$0 1=$1 2=$2 3=$3"
     ${Switch} $0
     ${Case} 0
         ${If} $1 = 1
@@ -489,12 +490,14 @@ Section "-Install"
     Call CreateAppShortcut
     IntOp $Rollback $Rollback | 4
     ${IfThen} ${Errors} ${|} Call InstallFailed ${|}
+    ${TRACE} "shortcut done"
 
     ; 4. Firewall rules (rebuilt on every install: the path may have changed).
     ; A failure is reported but does not undo the installation: the program
     ; shows the missing rules and can add them itself (§4.2).
     DetailPrint "$(AddingFirewall)"
     ExecWait '"$INSTDIR\${APP_EXE}" --firewall add' $0
+    ${TRACE} "firewall exit=$0"
     ${If} $0 = 0
         IntOp $Rollback $Rollback | 8
     ${Else}
@@ -507,6 +510,7 @@ Section "-Install"
     StrCpy $2 0
     ${IfThen} $Mode != "fresh" ${|} StrCpy $2 1 ${|}
     !insertmacro UAC_AsUser_Call Function UserApply ${UAC_SYNCREGISTERS}|${UAC_SYNCINSTDIR}
+    ${TRACE} "userapply done"
 
     ; Done: the backup is no longer needed and there is nothing to undo.
     RMDir /r "$INSTDIR\.backup"
@@ -516,6 +520,7 @@ Section "-Install"
     ${AndIf} $OptLaunch = 1
         Call FinishRun
     ${EndIf}
+    ${TRACE} "section end"
 SectionEnd
 
 ; ---- uninstaller -------------------------------------------------------------
