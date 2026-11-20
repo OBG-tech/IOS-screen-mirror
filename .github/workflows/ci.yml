@@ -152,7 +152,6 @@ jobs:
     with:
       exe-artifact: ios-screen-mirror-${{ github.sha }}
       pre-release: ci.${{ github.run_number }}
-      artifact-name: ios-screen-mirror-ci.${{ github.run_number }}-${{ github.sha }}
 
   ci-ok:
     # The only required status check. For pull_request events other than the

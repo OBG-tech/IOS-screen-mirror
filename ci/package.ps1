@@ -6,7 +6,12 @@
   Produces in -OutDir (names from design §15.1):
     ios-screen-mirror-<ver>-windows-x64-setup.exe     NSIS installer
     ios-screen-mirror-<ver>-windows-x64-portable.zip  ios-screen-mirror-<ver>\{exe, LICENSES\, README.txt}
-    SHA256SUMS.txt                                    `sha256sum -c` format
+    SHA256SUMS.txt                                    `sha256sum -c` format, also
+                                                      listing the -Source archive
+
+  -Source <ios-screen-mirror-<ver>-source.zip> (release packages only, from
+  ci/source-archive.sh) adds the source archive to SHA256SUMS.txt; the file
+  itself stays where it is (release.yml uploads it from its own job).
 
   The exe is never rebuilt: what was tested is what ships.
 
@@ -34,7 +39,7 @@
 
 .EXAMPLE
   pwsh ci/package.ps1 -Exe target/release/ios-screen-mirror.exe -PreRelease ci.42
-  pwsh ci/package.ps1 -Exe target/release/ios-screen-mirror.exe -Release -Tag v0.0.1
+  pwsh ci/package.ps1 -Exe target/release/ios-screen-mirror.exe -Release -Tag v0.0.1 -Source dist/ios-screen-mirror-0.0.1-source.zip
 #>
 param(
     [Parameter(Mandatory)] [string] $Exe,
@@ -42,6 +47,7 @@ param(
     [string] $PreRelease,
     [string] $Tag,
     [string] $VersionOverride,
+    [string] $Source,
     [string] $OutDir = (Join-Path (Resolve-Path "$PSScriptRoot/..").Path 'dist'),
     # Folder with the license texts; default: LICENSES next to the exe (CI
     # artifact layout), else third_party/LICENSES.
@@ -76,6 +82,7 @@ $ws = Get-ManifestVersion
 $Kind = if ($Release) { 'release' } else { 'dev' }
 if ($Release -and $PreRelease) { Fail '-Release and -PreRelease cannot be combined: a release package has exactly the workspace version' }
 if ($Tag -and -not $Release) { Fail '-Tag needs -Release: development packages are never published from a tag' }
+if ($Source -and -not $Release) { Fail '-Source needs -Release: only release packages carry a source archive' }
 
 if ($VersionOverride) {
     $Version = $VersionOverride
@@ -88,6 +95,11 @@ else {
     $Version = "$ws-$PreRelease"
 }
 if ($Version -notmatch $SemVer) { Fail "package version '$Version' is not SemVer" }
+if ($Source) {
+    if (-not (Test-Path -PathType Leaf $Source)) { Fail "source archive $Source not found" }
+    $Source = (Resolve-Path $Source).Path
+    if ((Split-Path -Leaf $Source) -ne "$AppName-$Version-source.zip") { Fail "source archive must be named $AppName-$Version-source.zip (design §15.1), got $(Split-Path -Leaf $Source)" }
+}
 # Numeric x.y.z for the version resource (a pre-release has no place there).
 $core = ($Version -split '[-+]', 2)[0]
 
@@ -173,7 +185,7 @@ try {
         Write-Host "built $zip"
 
         # ---- checksums -----------------------------------------------------
-        $lines = foreach ($f in $setup, $zip) {
+        $lines = foreach ($f in @($setup, $zip) + @($Source | Where-Object { $_ })) {
             '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 $f).Hash.ToLowerInvariant(), (Split-Path -Leaf $f)
         }
         [IO.File]::WriteAllText($sums, (($lines -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
@@ -185,7 +197,7 @@ finally {
 }
 
 $md = @("### Package $Version ($Kind)", '', '| File | Size |', '| --- | --- |')
-foreach ($f in $setup, $zip, $sums) {
+foreach ($f in @($setup, $zip) + @($Source | Where-Object { $_ }) + $sums) {
     if (Test-Path $f) { $md += ('| `{0}` | {1:N0} KB |' -f (Split-Path -Leaf $f), ((Get-Item $f).Length / 1KB)) }
 }
 Add-Summary ($md -join "`n")
