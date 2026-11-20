@@ -1,0 +1,10 @@
+# Pinned installer build tools (ci-design §6.2). ci/nsis.ps1 downloads each
+# zip, refuses it unless the SHA-256 matches, and unpacks it under .ci-tools/.
+# Format: <name> <version> <url> <sha256 of the zip>
+#
+# nsis: official NSIS release zip (zlib license). Homebrew's `makensis` 3.13
+#       ships byte-identical stubs and plugins, so local builds on macOS match.
+# uac:  NSIS UAC plug-in by Anders Kjersem (zlib license), used for the
+#       two-process installer / uninstaller (design §15.5).
+nsis 3.13 https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8
+uac 0.2.4c https://nsis.sourceforge.io/mediawiki/images/8/8f/UAC.zip 20e3192af5598568887c16d88de59a52c2ce4a26e42c5fb8bee8105dcbbd1760

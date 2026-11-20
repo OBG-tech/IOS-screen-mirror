@@ -8,7 +8,7 @@
 
 主打 **低占用**：解码和缩放走显卡的专用视频单元，空闲时不占 CPU，尽量不影响电脑上同时运行的游戏、剪辑等程序。
 
-> **项目状态：v0.0.1 开发中。** 代码已完成并能在 macOS 上通过 Windows 目标的编译检查，**尚未在 Windows 实机上运行验证**，安装包也还没有完成。详细设计见 [docs/v0.0.1-design.md](docs/v0.0.1-design.md)。
+> **项目状态：v0.0.1 开发中。** 代码已完成并能在 macOS 上通过 Windows 目标的编译检查，**尚未在 Windows 实机上运行验证**。安装包与发布流程已编写（`installer/`、`.github/workflows/release.yml`），尚未在 Windows 上运行。详细设计见 [docs/v0.0.1-design.md](docs/v0.0.1-design.md)。
 
 ## 功能
 

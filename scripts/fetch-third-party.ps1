@@ -20,7 +20,7 @@ try {
     Copy-Item (Join-Path $lib 'playfair\*.c'), (Join-Path $lib 'playfair\*.h') $pf
     Copy-Item (Join-Path $lib 'fairplay_playfair.c'), (Join-Path $lib 'fairplay.h') $pf
     $lic = Join-Path $tmp 'uxplay\LICENSE'
-    if (Test-Path $lic) { Copy-Item $lic (Join-Path $pf 'LICENSE') }
+    Copy-Item $lic (Join-Path $pf 'LICENSE')
     Set-Content -Path (Join-Path $pf 'VERSION') -Value $UxPlayRef
 
     $fdkTmp = Join-Path $tmp 'fdk'
@@ -31,6 +31,13 @@ try {
     Remove-Item -Recurse -Force (Join-Path $fdkTmp '.git')
     Move-Item $fdkTmp $fdk
     Set-Content -Path (Join-Path $fdk 'VERSION') -Value $FdkRef
+
+    # License texts shipped in LICENSES\ of every build (design §15.4, ci-design C4).
+    $licDir = Join-Path $TP 'LICENSES'
+    if (Test-Path $licDir) { Remove-Item -Recurse -Force $licDir }
+    New-Item -ItemType Directory -Path $licDir | Out-Null
+    Copy-Item (Join-Path $pf 'LICENSE') (Join-Path $licDir 'playfair-GPL-3.0.txt')
+    Copy-Item (Join-Path $fdk 'NOTICE') (Join-Path $licDir 'fdk-aac-NOTICE.txt')
     Write-Host "third_party ready: $TP"
 } finally {
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue

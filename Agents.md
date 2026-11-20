@@ -66,7 +66,7 @@ ios-screen-mirror is an **AirPlay screen-mirroring receiver for Windows**. An iP
 | Named-pipe IPC with owner-only DACL | Implemented | §8.5 |
 | Config / trusted devices / identity persistence with schema versioning | Implemented | §9 |
 | Error handling: single instance, panic isolation, crash minidumps, autostart path repair | Implemented; GPU device-lost **ends** the session instead of recovering | §10 |
-| NSIS installer (`setup.exe`), portable `.zip`, `SHA256SUMS.txt` | **Not started** | §15 |
+| NSIS installer (`setup.exe`), portable `.zip`, `SHA256SUMS.txt`, install tests, draft-release workflow | Implemented (`installer/`, `ci/package.ps1`, `ci/install-test.ps1`, `release.yml`); compiles with `makensis /WX`, **not yet run on Windows** | §15 |
 
 ### 2.2 Later versions (out of scope for v0.0.1)
 
@@ -136,6 +136,7 @@ crates/
 ├─ win-platform/  firewall, registry, named pipes, DPAPI, network list, single instance, power, crash dumps
 ├─ settings-ui/   egui settings window + IPC client
 └─ app/           binary `ios-screen-mirror`: orchestration, tray, windows, IPC server, CLI
+installer/        NSIS script, zh-CN / en-US strings, plugins.lock (pinned NSIS + UAC plug-in)
 scripts/          fetch-third-party.{sh,ps1}
 docs/             design documents
 third_party/      fetched C sources (git-ignored)
@@ -188,7 +189,11 @@ cargo test --workspace                                         # host unit tests
 cargo check --workspace --all-targets --target x86_64-pc-windows-msvc
 cargo build --release                                          # on Windows
 cargo xwin build --release --target x86_64-pc-windows-msvc     # cross build (needs LLVM on PATH)
+pwsh ci/package.ps1 -Exe target/release/ios-screen-mirror.exe   # development package (0.0.1-local) in dist/
 ```
+
+- There are two package kinds (design §15.1.1). **Development packages** (default; version `<ver>-ci.<run>` in CI, `<ver>-local` locally) have an installer that logs to `%TEMP%\ios-screen-mirror-setup.log` and says "development build". **Release packages** (`ci/package.ps1 -Release`) have exactly the workspace version and write no log; only `release.yml` builds them, and only a pushed `v*` tag publishes them. Installer diagnostics go through the `DEVLOG` macro only, never ad-hoc temporary code.
+- Packaging downloads the NSIS version and UAC plug-in pinned in `installer/plugins.lock` (SHA-256 checked) into `.ci-tools/`. On macOS it uses Homebrew's `makensis` of the same version instead. `ci/install-test.ps1` really installs and uninstalls; run it only on a disposable Windows VM.
 
 - When the C toolchain for the target is missing (e.g. `cargo check` for MSVC from macOS) or `ISM_SKIP_NATIVE` is set, build scripts skip the C build and set `cfg(ism_no_fairplay)` / `cfg(ism_no_fdk)`. The code then compiles and returns an *unavailable* error at runtime.
 - `.cargo/config.toml` enables `+crt-static` for MSVC. The shipped exe must not depend on the VC++ runtime.
@@ -251,7 +256,7 @@ cargo xwin build --release --target x86_64-pc-windows-msvc     # cross build (ne
 - Write each entry as one line in **English** (like code and logs), past tense, from the user's point of view: say what changed and the visible symptom, not the function name. Reference the design-doc section (`§4.5`) when the change touches specified behaviour, and the PR or issue when one exists.
 - Mark breaking changes with a leading **`BREAKING:`** and say what the user has to do (for example, a config `schema_version` bump, a removed CLI flag, or a changed data location).
 - Never edit the entries of a released version. Correct mistakes with a new entry under `[Unreleased]`.
-- **Releasing:** rename `[Unreleased]` to `## [x.y.z] - YYYY-MM-DD` (ISO date), add a fresh empty `[Unreleased]` above it, update the comparison links at the bottom, bump `version` in the workspace `Cargo.toml` to match, and tag the commit `vx.y.z`. Release notes for the installer and the GitHub release are copied from that section.
+- **Releasing:** rename `[Unreleased]` to `## [x.y.z] - YYYY-MM-DD` (ISO date), add a fresh empty `[Unreleased]` above it, update the comparison links at the bottom, bump `version` in the workspace `Cargo.toml` to match (and refresh `Cargo.lock`). Land this release commit on `main` through a squash-merged PR, then push the tag `vx.y.z` on the resulting `main` commit — **the tag is the only way a release package is published** (design §15.1.1). It starts `release.yml`, which checks all of the above, builds a release package and creates a draft GitHub release; a maintainer publishes it after the manual checklist in its body. Release notes for the installer and the GitHub release are copied from that section.
 - Before 1.0.0, a minor bump (`0.x.0`) may contain breaking changes; patch bumps (`0.0.x` / `0.x.y`) must not.
 
 ---
@@ -308,8 +313,8 @@ The v0.0.1 milestones are M0–M9 (§13). The code covers M0–M7 at compile lev
 6. **Re-probe GPUs** on `WM_DISPLAYCHANGE` and driver updates (§5.2.1).
 7. **Real tray and application icons**, replacing the system placeholders (§8.1).
 8. **Performance measurement** against §3 with PresentMon / WPR, then optimisation (M8).
-9. **NSIS installer** (two-process UAC structure, upgrade/repair/downgrade, rollback, uninstall with optional purge, exit codes, winget-compatible metadata), **portable zip**, `SHA256SUMS.txt` and release naming `ios-screen-mirror-<ver>-windows-x64[-setup|-portable].<ext>` (M9, §15).
-10. **CI**: CI-1 (lint, host tests, Windows build + PE check + smoke test) is in `.github/workflows/ci.yml` and `ci/` (see `docs/ci-design.md`, `ci/README.md`); it passes on GitHub's Linux and Windows runners, but Windows-only code has still not been tested on real hardware. PR CI is manual: add the `run-ci` label. Packaging and release (CI-2) come with the installer (M9).
+9. **Installer and release (M9, §15)**: the NSIS installer, portable zip, `SHA256SUMS.txt`, install tests and the draft-release workflow exist (`installer/`, `ci/package.ps1`, `ci/install-test.ps1`, `.github/workflows/release.yml`). Remaining: run the install tests on a runner and fix what they find, then the manual installer matrix of §14 (interactive UI, UAC with another admin account, multi-user, 3010, ARM64, Windows 10 1809).
+10. **CI**: CI-1 (lint, host tests, Windows build + PE check + smoke test) is in `.github/workflows/ci.yml` and `ci/` (see `docs/ci-design.md`, `ci/README.md`); it passes on GitHub's Linux and Windows runners, but Windows-only code has still not been tested on real hardware. PR CI is manual: add the `run-ci` label. CI-2 (packaging, install tests, `release.yml` drafting a GitHub release from a `v*` tag) is implemented but has not run on a runner yet; rehearse with `gh workflow run release.yml --ref <branch>` (dry run).
 
 ---
 

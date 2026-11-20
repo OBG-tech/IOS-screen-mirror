@@ -2,3 +2,5 @@
 /third_party
 *.swp
 .DS_Store
+/.ci-tools
+/dist

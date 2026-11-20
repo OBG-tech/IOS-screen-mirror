@@ -37,6 +37,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       build: ${{ steps.changes.outputs.build }}
+      package: ${{ steps.changes.outputs.package }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -118,11 +119,19 @@ jobs:
         id: smoke
         shell: pwsh
         run: ./ci/smoke.ps1 -Exe '${{ steps.build.outputs.exe }}' -WorkDir '${{ runner.temp }}/smoke'
+      # The exe plus the license texts: everything ci/package.ps1 needs, so
+      # the package job ships exactly the exe tested here (ci-design §6.1).
+      - name: Stage exe
+        shell: pwsh
+        run: |
+          $d = New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'exe')
+          Copy-Item '${{ steps.build.outputs.exe }}' $d
+          Copy-Item -Recurse third_party/LICENSES $d
       - name: Upload exe
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-screen-mirror-${{ github.sha }}
-          path: ${{ steps.build.outputs.exe }}
+          path: ${{ runner.temp }}/exe
           retention-days: 7
           if-no-files-found: error
       - name: Upload smoke logs
@@ -133,12 +142,24 @@ jobs:
           path: ${{ steps.smoke.outputs.artifact }}
           retention-days: 7
 
+  # Installer + portable zip + install tests (ci-design §6, §7). Always on
+  # main (§11 Q8); on PRs only when packaging inputs changed.
+  package:
+    name: package
+    needs: [changes, windows]
+    if: needs.changes.outputs.build == 'true' && (github.event_name == 'push' || needs.changes.outputs.package == 'true')
+    uses: ./.github/workflows/_package.yml
+    with:
+      exe-artifact: ios-screen-mirror-${{ github.sha }}
+      pre-release: ci.${{ github.run_number }}
+      artifact-name: ios-screen-mirror-ci.${{ github.run_number }}-${{ github.sha }}
+
   ci-ok:
     # The only required status check. For pull_request events other than the
     # `run-ci` label the job gets a different name, so a skipped run can never
     # stand in for a passing `ci-ok` on the PR's head commit.
     name: ${{ (github.event_name != 'pull_request' || github.event.label.name == 'run-ci') && 'ci-ok' || 'ci-ok (not requested)' }}
-    needs: [changes, lint, test-host, windows]
+    needs: [changes, lint, test-host, windows, package]
     if: always() && (github.event_name != 'pull_request' || github.event.label.name == 'run-ci')
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -11,6 +11,9 @@ Contributor rules for this file are in [AGENTS.md §6.6](AGENTS.md#66-changelog-
 ### Added
 
 - Added the project icon and its idle (grey), warning (yellow badge) and error (red badge) variants as transparent PNGs, plus multi-resolution Windows ICOs for tray and menu use.
+- Windows installer `ios-screen-mirror-<version>-windows-x64-setup.exe` (NSIS, zh-CN / en-US): machine-wide install to Program Files with one UAC prompt, optional autostart and desktop shortcut, Start menu shortcut, firewall rules, upgrade / repair / downgrade detection with rollback, and an uninstaller that can also delete the user's settings. Silent options `/S`, `/D=`, `/AUTOSTART=`, `/DESKTOPSHORTCUT=`, `/LAUNCH=`, `/LANG=`, `/ALLOWDOWNGRADE`, `/PURGE`; exit codes 0 / 1 / 2 / 3 / 4 / 3010 (§15.5–§15.9).
+- Portable build `ios-screen-mirror-<version>-windows-x64-portable.zip` with the license texts and a bilingual README, and `SHA256SUMS.txt` for both files (§15.1, §15.10).
+- Release packages are published only from a `v<version>` tag and their installer writes no log. Development packages (`<version>-ci.<run>` / `<version>-local`) say "development build" in the installer and log setup and uninstall steps to `%TEMP%\ios-screen-mirror-setup.log` (§15.1.1).
 - AirPlay screen-mirroring receiver for Windows 10 1809+ / Windows 11 x64 (v0.0.1 scope, see `docs/v0.0.1-design.md`): mDNS discovery, pair-setup / pair-verify / FairPlay handshake, H.264 and H.265 hardware decoding, AAC-ELD audio over WASAPI with hot device switching, on-screen PIN pairing, tray icon, egui settings window and zh-CN / en-US UI.
 
 ### Changed

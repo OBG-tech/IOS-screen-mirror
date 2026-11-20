@@ -1,0 +1,112 @@
+# Reusable: package a tested exe and run the install tests (ci-design §6, §7).
+# Called by ci.yml (development package: version <ver>-ci.<run>, installer
+# log on) and release.yml (release package: version = workspace version, no
+# installer log). Design §15.1, ci-design §6.1.
+#
+# Input artifact (from the windows / build job): ios-screen-mirror.exe and
+# LICENSES/ at its root. The exe is never rebuilt here.
+
+name: Package
+
+on:
+  workflow_call:
+    inputs:
+      release:
+        description: Build a release package (ci/package.ps1 -Release) instead of a development package.
+        type: boolean
+        default: false
+      exe-artifact:
+        description: Name of the artifact with ios-screen-mirror.exe and LICENSES/.
+        type: string
+        required: true
+      pre-release:
+        description: Development packages only - SemVer pre-release appended to the workspace version (e.g. ci.42).
+        type: string
+        default: ""
+      tag:
+        description: Release packages only - tag that must equal "v" + the package version; empty for a dry run.
+        type: string
+        default: ""
+      artifact-name:
+        description: Name of the uploaded artifact with the three release files.
+        type: string
+        required: true
+      retention-days:
+        type: number
+        default: 14
+    outputs:
+      version:
+        description: Package version.
+        value: ${{ jobs.package.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: package + install test
+    runs-on: windows-2022
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download exe
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.exe-artifact }}
+          path: ${{ runner.temp }}/input
+
+      # NSIS and the UAC plug-in, pinned in installer/plugins.lock; the
+      # SHA-256 is checked by ci/nsis.ps1 on every download.
+      - name: Installer tools cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-tools
+          key: installer-tools-${{ runner.os }}-${{ hashFiles('installer/plugins.lock') }}
+
+      - name: Package
+        id: package
+        shell: pwsh
+        env:
+          RELEASE: ${{ inputs.release }}
+          PRE_RELEASE: ${{ inputs.pre-release }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          $a = @{ Exe = Join-Path $env:RUNNER_TEMP 'input/ios-screen-mirror.exe'; OutDir = 'dist' }
+          if ($env:RELEASE -eq 'true') { $a.Release = $true }
+          if ($env:PRE_RELEASE) { $a.PreRelease = $env:PRE_RELEASE }
+          if ($env:RELEASE_TAG) { $a.Tag = $env:RELEASE_TAG }
+          ./ci/package.ps1 @a
+
+      - name: Install tests
+        shell: pwsh
+        run: >-
+          ./ci/install-test.ps1
+          -Setup '${{ steps.package.outputs.setup }}'
+          -Zip '${{ steps.package.outputs.zip }}'
+          -Version '${{ steps.package.outputs.version }}'
+          -WorkDir '${{ runner.temp }}/install'
+          -Release:$${{ steps.package.outputs.kind == 'release' }}
+
+      - name: Upload release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: |
+            ${{ steps.package.outputs.setup }}
+            ${{ steps.package.outputs.zip }}
+            ${{ steps.package.outputs.sums }}
+          retention-days: ${{ inputs.retention-days }}
+          if-no-files-found: error
+
+      # Logs of the smoke test on the installed exe (I2); no identity.toml.
+      - name: Upload install-test logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artifact-name }}-install-logs
+          path: ${{ runner.temp }}/install/smoke/artifact
+          retention-days: 7
+          if-no-files-found: ignore

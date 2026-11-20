@@ -1,0 +1,165 @@
+# Release (ci-design §8).
+#
+# Release packages are published ONLY from a tag (design §15.1). Push a tag
+# vX.Y.Z on the squash-merged release commit on main (AGENTS.md §6.6) to
+# build, package (release kind: no pre-release suffix, no installer log),
+# install-test and create a DRAFT GitHub release with the three files. A
+# maintainer publishes the draft after the manual test checklist in its body.
+# Development packages (<ver>-ci.<run>) come from ci.yml and are never
+# released.
+#
+# Rehearsal: Actions -> Release -> "Run workflow" with dry_run (default) runs
+# every step on any branch and keeps the files as a workflow artifact.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build, package and test only; do not create a release (required off a tag).
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.verify.outputs.version }}
+      tag: ${{ steps.verify.outputs.tag }}
+      publish: ${{ steps.verify.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+      - id: verify
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          PUBLISH: ${{ github.event_name == 'push' || inputs.dry_run == false }}
+        run: bash ci/release-verify.sh
+
+  # Same steps as ci.yml `windows`, but from a clean target directory.
+  build:
+    name: build (windows)
+    needs: verify
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          cache-key: release
+          rust-cache: "false"
+      - name: Clippy (MSVC, -D warnings)
+        shell: bash
+        run: bash ci/lint.sh --no-fmt
+      - name: Unit tests (native C required)
+        shell: bash
+        run: bash ci/test.sh
+      - name: Release build
+        id: build
+        shell: pwsh
+        run: ./ci/build-release.ps1
+      - name: PE check
+        shell: pwsh
+        run: ./ci/pe-check.ps1 -Exe '${{ steps.build.outputs.exe }}'
+      - name: Smoke test
+        id: smoke
+        shell: pwsh
+        run: ./ci/smoke.ps1 -Exe '${{ steps.build.outputs.exe }}' -WorkDir '${{ runner.temp }}/smoke'
+      - name: Stage exe
+        shell: pwsh
+        run: |
+          $d = New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'exe')
+          Copy-Item '${{ steps.build.outputs.exe }}' $d
+          Copy-Item -Recurse third_party/LICENSES $d
+      - name: Upload exe
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-exe-${{ github.sha }}
+          path: ${{ runner.temp }}/exe
+          retention-days: 7
+          if-no-files-found: error
+      - name: Upload smoke logs
+        if: failure() && steps.smoke.outputs.artifact != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-smoke-logs-${{ github.sha }}
+          path: ${{ steps.smoke.outputs.artifact }}
+          retention-days: 7
+
+  package:
+    name: package
+    needs: [verify, build]
+    uses: ./.github/workflows/_package.yml
+    with:
+      release: true
+      exe-artifact: release-exe-${{ github.sha }}
+      tag: ${{ needs.verify.outputs.tag }}
+      artifact-name: ios-screen-mirror-${{ needs.verify.outputs.version }}-release-files
+      retention-days: 30
+
+  release:
+    name: draft release
+    needs: [verify, package]
+    if: needs.verify.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Download release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios-screen-mirror-${{ needs.verify.outputs.version }}-release-files
+          path: dist
+      - name: Verify checksums
+        working-directory: dist
+        run: |
+          ls -l
+          test "$(find . -type f | wc -l)" -eq 3
+          sha256sum -c SHA256SUMS.txt
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          bash ci/release-notes.sh "$TAG" "$VERSION" dist/SHA256SUMS.txt > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
+          # A re-run after the draft exists replaces its files and notes; a
+          # published release is never touched.
+          draft="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          if [[ "$draft" == "false" ]]; then
+            echo "::error::release $TAG is already published; tag a new version instead"
+            exit 1
+          elif [[ "$draft" == "true" ]]; then
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --title "ios-screen-mirror $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            prerelease=()
+            [[ "$VERSION" == *-* ]] && prerelease=(--prerelease)
+            gh release create "$TAG" dist/* --draft --verify-tag "${prerelease[@]}" \
+              --title "ios-screen-mirror $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          fi

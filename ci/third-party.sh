@@ -6,7 +6,7 @@
 #   2. If third_party/<name>/VERSION already equals the pinned tag (CI cache
 #      hit or an earlier local fetch), keep it; otherwise run
 #      scripts/fetch-third-party.sh with the pinned refs.
-#   3. Re-check the VERSION files.
+#   3. Re-check the VERSION files and the collected license texts.
 #
 # Usage: ci/third-party.sh [--offline]   (--offline skips step 1)
 # Works with bash 3.2 (macOS) as well as Linux and Git Bash on Windows.
@@ -45,6 +45,12 @@ done <"$lock"
 
 [[ -n "$playfair_tag" && -n "$fdk_tag" ]] || die "third-party.lock must pin playfair and fdk-aac"
 
+# Older fetches did not collect the license texts (ci-design C4).
+licenses=(playfair-GPL-3.0.txt fdk-aac-NOTICE.txt)
+for f in "${licenses[@]}"; do
+    [[ -s "$ROOT/third_party/LICENSES/$f" ]] || need_fetch=1
+done
+
 if (( need_fetch )); then
     log "fetching third-party sources"
     UXPLAY_REF="$playfair_tag" FDK_REF="$fdk_tag" bash "$fetch"
@@ -59,4 +65,7 @@ check_version() {
 }
 check_version playfair "$playfair_tag"
 check_version fdk-aac "$fdk_tag"
+for f in "${licenses[@]}"; do
+    [[ -s "$ROOT/third_party/LICENSES/$f" ]] || die "third_party/LICENSES/$f is missing"
+done
 log "third_party/ ready"

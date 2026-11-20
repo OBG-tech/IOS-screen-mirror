@@ -16,7 +16,7 @@ rm -rf "$TP/playfair"
 mkdir -p "$TP/playfair"
 cp "$tmp/uxplay/lib/playfair/"*.c "$tmp/uxplay/lib/playfair/"*.h "$TP/playfair/"
 cp "$tmp/uxplay/lib/fairplay_playfair.c" "$tmp/uxplay/lib/fairplay.h" "$TP/playfair/"
-cp "$tmp/uxplay/LICENSE" "$TP/playfair/LICENSE" 2>/dev/null || true
+cp "$tmp/uxplay/LICENSE" "$TP/playfair/LICENSE"
 echo "$UXPLAY_REF" > "$TP/playfair/VERSION"
 
 git clone --depth 1 --branch "$FDK_REF" https://github.com/mstorsjo/fdk-aac.git "$tmp/fdk"
@@ -24,4 +24,10 @@ rm -rf "$TP/fdk-aac"
 mv "$tmp/fdk" "$TP/fdk-aac"
 rm -rf "$TP/fdk-aac/.git"
 echo "$FDK_REF" > "$TP/fdk-aac/VERSION"
+
+# License texts shipped in LICENSES\ of every build (design §15.4, ci-design C4).
+rm -rf "$TP/LICENSES"
+mkdir -p "$TP/LICENSES"
+cp "$TP/playfair/LICENSE" "$TP/LICENSES/playfair-GPL-3.0.txt"
+cp "$TP/fdk-aac/NOTICE" "$TP/LICENSES/fdk-aac-NOTICE.txt"
 echo "third_party ready: $TP"
