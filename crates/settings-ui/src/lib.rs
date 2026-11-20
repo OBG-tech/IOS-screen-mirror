@@ -20,6 +20,10 @@ use std::time::Duration;
 /// gone before the process exits anyway (a minimised window may not repaint).
 const ORPHAN_EXIT_GRACE: Duration = Duration::from_secs(2);
 
+/// The 256 px frame of `assets/icon.ico`, the same blue product icon as the
+/// exe, tray and mirror window. eframe scales it down to the system sizes.
+const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/icon-256.png");
+
 /// Entry point for `--settings`. Returns the process exit code.
 ///
 /// The window is a front end of the tray process (§8.2): it only opens when
@@ -60,10 +64,17 @@ pub fn run(os_locale: String) -> i32 {
         }
     };
 
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_inner_size([600.0, 520.0])
+        .with_min_inner_size([480.0, 400.0]);
+    // Product icon for the caption and taskbar (§8.1); without it eframe
+    // shows its own egui logo. A decode failure keeps that default.
+    match eframe::icon_data::from_png_bytes(APP_ICON_PNG) {
+        Ok(icon) => viewport = viewport.with_icon(icon),
+        Err(e) => tracing::warn!(error = %e, "cannot decode the window icon"),
+    }
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([600.0, 520.0])
-            .with_min_inner_size([480.0, 400.0]),
+        viewport,
         ..Default::default()
     };
     let r = eframe::run_native(
