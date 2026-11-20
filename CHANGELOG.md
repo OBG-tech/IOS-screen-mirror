@@ -8,6 +8,8 @@ Contributor rules for this file are in [AGENTS.md §6.6](AGENTS.md#66-changelog-
 
 ## [Unreleased]
 
+## [0.0.1] - 2026-11-21
+
 ### Added
 
 - Added the project icon and its idle (grey), warning (yellow badge) and error (red badge) variants as transparent PNGs, plus multi-resolution Windows ICOs for tray and menu use.
@@ -30,4 +32,5 @@ Contributor rules for this file are in [AGENTS.md §6.6](AGENTS.md#66-changelog-
 - The PIN window flashed and closed at once when an iPhone started pairing, so the PIN could not be read. It now stays open until pairing succeeds, the device is locked out, or 60 s pass (§4.5).
 - iOS showed "Unable to connect" after the correct PIN was entered. PIN pairing requests sent to `/pair-setup-pin`, including the 64-byte proof field iOS uses, are now accepted (§4.5).
 
-[Unreleased]: https://github.com/OBG-tech/IOS-screen-mirror/commits/HEAD
+[Unreleased]: https://github.com/OBG-tech/IOS-screen-mirror/compare/v0.0.1...HEAD
+[0.0.1]: https://github.com/OBG-tech/IOS-screen-mirror/releases/tag/v0.0.1
