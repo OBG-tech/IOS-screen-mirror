@@ -20,9 +20,8 @@ pub enum TrayState {
 pub struct Tray {
     hwnd: HWND,
     added: bool,
-    /// Tray-size icons, owned by us (see `Drop`).
-    normal_icon: HICON,
-    error_icon: HICON,
+    /// Tray-size icons in `TrayState` order, owned by us (see `Drop`).
+    icons: [HICON; 4],
 }
 
 pub mod cmd {
@@ -53,17 +52,24 @@ impl Tray {
         Tray {
             hwnd,
             added: false,
-            normal_icon: load_icon(AppIcon::Normal, true),
-            error_icon: load_icon(AppIcon::Error, true),
+            icons: [
+                AppIcon::Idle,
+                AppIcon::Product,
+                AppIcon::Warning,
+                AppIcon::Error,
+            ]
+            .map(|i| load_icon(i, true)),
         }
     }
 
+    /// §8.1: idle grey, mirroring colour, warning yellow badge, error red badge.
     fn icon_for(&self, s: TrayState) -> HICON {
-        // Idle / mirroring and warning / error are told apart by the tooltip.
-        match s {
-            TrayState::Idle | TrayState::Mirroring => self.normal_icon,
-            TrayState::Warning | TrayState::Error => self.error_icon,
-        }
+        self.icons[match s {
+            TrayState::Idle => 0,
+            TrayState::Mirroring => 1,
+            TrayState::Warning => 2,
+            TrayState::Error => 3,
+        }]
     }
 
     fn base(&self) -> NOTIFYICONDATAW {
@@ -246,7 +252,7 @@ impl Tray {
 impl Drop for Tray {
     fn drop(&mut self) {
         self.remove();
-        for icon in [self.normal_icon, self.error_icon] {
+        for icon in self.icons {
             if !icon.is_invalid() {
                 unsafe {
                     let _ = DestroyIcon(icon);

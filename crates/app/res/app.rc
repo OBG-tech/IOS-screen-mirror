@@ -12,6 +12,8 @@
 // the exe icon. Keep in sync with `AppIcon` in src/win/util.rs.
 1 ICON "../../../assets/icon.ico"
 2 ICON "../../../assets/icon-error.ico"
+3 ICON "../../../assets/icon-idle.ico"
+4 ICON "../../../assets/icon-warning.ico"
 
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION ISM_VERSION_NUM

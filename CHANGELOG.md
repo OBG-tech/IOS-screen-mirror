@@ -10,14 +10,14 @@ Contributor rules for this file are in [AGENTS.md §6.6](AGENTS.md#66-changelog-
 
 ### Added
 
-- Added the project icon and a red-warning error variant as transparent PNGs, plus multi-resolution Windows ICOs for tray and menu use.
+- Added the project icon and its idle (grey), warning (yellow badge) and error (red badge) variants as transparent PNGs, plus multi-resolution Windows ICOs for tray and menu use.
 - Windows installer `ios-screen-mirror-<version>-windows-x64-setup.exe` (NSIS, zh-CN / en-US): machine-wide install to Program Files with one UAC prompt, optional autostart and desktop shortcut, Start menu shortcut, firewall rules, upgrade / repair / downgrade detection with rollback, and an uninstaller that can also delete the user's settings. Silent options `/S`, `/D=`, `/AUTOSTART=`, `/DESKTOPSHORTCUT=`, `/LAUNCH=`, `/LANG=`, `/ALLOWDOWNGRADE`, `/PURGE`; exit codes 0 / 1 / 2 / 3 / 4 / 3010 (§15.5–§15.9).
 - Portable build `ios-screen-mirror-<version>-windows-x64-portable.zip` with the license texts and a bilingual README, and `SHA256SUMS.txt` for both files (§15.1, §15.10).
 - AirPlay screen-mirroring receiver for Windows 10 1809+ / Windows 11 x64 (v0.0.1 scope, see `docs/v0.0.1-design.md`): mDNS discovery, pair-setup / pair-verify / FairPlay handshake, H.264 and H.265 hardware decoding, AAC-ELD audio over WASAPI with hot device switching, on-screen PIN pairing, tray icon, egui settings window and zh-CN / en-US UI.
 
 ### Changed
 
-- The tray icon, the mirror window and `ios-screen-mirror.exe` in Explorer now show the product icon instead of the generic Windows application and information icons. In warning and error states the tray shows the product icon with a red warning badge instead of the Windows warning / error icons (§8.1).
+- The tray icon, the mirror window and `ios-screen-mirror.exe` in Explorer now show the product icon instead of the generic Windows application and information icons. The tray icon shows each state distinctly: grey when idle, colour while mirroring, a yellow exclamation badge for warnings and a red one for errors (§8.1).
 - Starting the program now opens the settings window as well as the tray icon. Autostart at sign-in passes the new `--tray` flag and stays in the tray; an existing autostart entry is updated on the next start (§8.2).
 - Building from source now requires Rust 1.95 or newer (`rust-version` in `Cargo.toml`). The locked dependencies already needed 1.88, so 1.80 could not build the project; the AES library (aes 0.9) needs 1.89 and the settings window's GUI library (eframe 0.37) needs 1.95.
 

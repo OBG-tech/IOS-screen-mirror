@@ -50,8 +50,8 @@ fn register() {
             hInstance: hinst.into(),
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
             // Class icons live as long as the process; never destroyed.
-            hIcon: load_icon(AppIcon::Normal, false),
-            hIconSm: load_icon(AppIcon::Normal, true),
+            hIcon: load_icon(AppIcon::Product, false),
+            hIconSm: load_icon(AppIcon::Product, true),
             lpszClassName: CLASS,
             ..Default::default()
         };
