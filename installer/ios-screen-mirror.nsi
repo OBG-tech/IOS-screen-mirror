@@ -53,6 +53,9 @@ ShowUninstDetails show
 !addplugindir /x86-unicode "${UAC_DIR}/Plugins/x86-unicode"
 !addincludedir "${UAC_DIR}"
 !addincludedir "${INSTALLER_DIR}/include"
+!addincludedir "${INSTALLER_DIR}/lang"
+; Include by bare name only: the Windows makensis does not resolve an
+; !include path containing "/", while include directories work everywhere.
 
 !include MUI2.nsh
 !include LogicLib.nsh
@@ -98,8 +101,8 @@ Page custom OptionsPage OptionsLeave
 ; The first language is the fallback.
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "SimpChinese"
-!include "${INSTALLER_DIR}/lang/en-US.nsh"
-!include "${INSTALLER_DIR}/lang/zh-CN.nsh"
+!include en-US.nsh
+!include zh-CN.nsh
 
 VIProductVersion "${VERSION_NUM}"
 VIFileVersion "${VERSION_NUM}"
