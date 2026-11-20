@@ -20,7 +20,7 @@ Function ${un}IpcWrite
     StrLen $1 $0
     System::Call '*(i r1, &m${NSIS_MAX_STRLEN} r0) p .r2'
     IntOp $1 $1 + 4
-    System::Call 'kernel32::WriteFile(p r8, p r2, i r1, *i 0 .r3, p 0) i .r0'
+    System::Call 'kernel32::WriteFile(p r8, p r2, i r1, *i 0 r3, p 0) i .r0'
     ${If} $0 <> 0
     ${AndIf} $3 = $1
         StrCpy $0 1
@@ -43,7 +43,7 @@ Function ${un}IpcRead
     Pop $2
     ; Length prefix, then the body in as many reads as it takes.
     StrCpy $4 0
-    System::Call 'kernel32::ReadFile(p r8, p r2, i 4, *i 0 .r3, p 0) i .r0'
+    System::Call 'kernel32::ReadFile(p r8, p r2, i 4, *i 0 r3, p 0) i .r0'
     ${If} $0 <> 0
     ${AndIf} $3 = 4
         System::Call '*$2(i .r1)'
@@ -55,7 +55,7 @@ Function ${un}IpcRead
                 ${If} $1 >= 4096
                     StrCpy $0 4096
                 ${EndIf}
-                System::Call 'kernel32::ReadFile(p r8, p r2, i r0, *i 0 .r3, p 0) i .r0'
+                System::Call 'kernel32::ReadFile(p r8, p r2, i r0, *i 0 r3, p 0) i .r0'
                 ${If} $0 = 0
                 ${OrIf} $3 = 0
                     StrCpy $4 0
@@ -91,16 +91,16 @@ Function ${un}IpcShutdown
     ; Current user's SID as a string.
     StrCpy $6 ""
     System::Call 'kernel32::GetCurrentProcess() p .r0'
-    System::Call 'advapi32::OpenProcessToken(p r0, i 8, *p 0 .r1) i .r0' ; TOKEN_QUERY
+    System::Call 'advapi32::OpenProcessToken(p r0, i 8, *p 0 r1) i .r0' ; TOKEN_QUERY
     ${If} $0 <> 0
-        System::Call 'advapi32::GetTokenInformation(p r1, i 1, p 0, i 0, *i 0 .r2)' ; TokenUser
+        System::Call 'advapi32::GetTokenInformation(p r1, i 1, p 0, i 0, *i 0 r2)' ; TokenUser
         ${If} $2 > 0
             System::Alloc $2
             Pop $3
-            System::Call 'advapi32::GetTokenInformation(p r1, i 1, p r3, i r2, *i 0 .r2) i .r0'
+            System::Call 'advapi32::GetTokenInformation(p r1, i 1, p r3, i r2, *i 0 r2) i .r0'
             ${If} $0 <> 0
                 System::Call '*$3(p .r4)' ; TOKEN_USER.User.Sid
-                System::Call 'advapi32::ConvertSidToStringSidW(p r4, *p 0 .r5) i .r0'
+                System::Call 'advapi32::ConvertSidToStringSidW(p r4, *p 0 r5) i .r0'
                 ${If} $0 <> 0
                     ; Not '*$5(&w...)': that copies the full width and can
                     ; read past the end of the small LocalAlloc block.
@@ -176,7 +176,7 @@ Function ${un}AppProcesses
     System::Alloc 65536 ; room for 16384 process IDs
     Pop $1
     ${TRACE} "AppProcesses buf=$1"
-    System::Call 'kernel32::K32EnumProcesses(p r1, i 65536, *i 0 .r2) i .r0'
+    System::Call 'kernel32::K32EnumProcesses(p r1, i 65536, *i 0 r2) i .r0'
     ${TRACE} "enum ret=$0 bytes=$2"
     ${If} $0 <> 0
         IntOp $2 $2 / 4
@@ -190,7 +190,7 @@ Function ${un}AppProcesses
             ; PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE
             System::Call 'kernel32::OpenProcess(i 0x101001, i 0, i r5) p .r7'
             ${If} $7 P<> 0
-                System::Call 'kernel32::QueryFullProcessImageNameW(p r7, i 0, w .r9, *i ${NSIS_MAX_STRLEN} .r8) i .r0'
+                System::Call 'kernel32::QueryFullProcessImageNameW(p r7, i 0, w .r9, *i ${NSIS_MAX_STRLEN} r8) i .r0'
                 ${If} $0 <> 0
                 ${AndIf} $9 == "$INSTDIR\${APP_EXE}" ; case-insensitive
                     IntOp $R7 $R7 + 1
