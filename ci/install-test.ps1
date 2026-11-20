@@ -96,10 +96,21 @@ function Invoke-Exe([string]$Path, [string]$Arguments, [int]$TimeoutS = 300) {
     $psi = [Diagnostics.ProcessStartInfo]::new($Path, $Arguments)
     $psi.UseShellExecute = $false
     Write-Host "> `"$Path`" $Arguments"
+    $started = Get-Date
     $p = [Diagnostics.Process]::Start($psi)
     if (-not $p.WaitForExit($TimeoutS * 1000)) { $p.Kill($true); Fail "$Path $Arguments did not finish within $TimeoutS s" }
     Write-Host "  exit code $($p.ExitCode)"
+    if ($p.ExitCode -lt 0) { Write-CrashInfo $p.ExitCode $started }
     return $p.ExitCode
+}
+# A negative exit code is an NTSTATUS such as 0xC0000005: print what Windows
+# recorded about the crash (faulting module and offset) and the system state.
+function Write-CrashInfo([int]$Code, [datetime]$Since) {
+    Write-Host ('  crashed: 0x{0:X8}' -f $Code)
+    $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1001; StartTime = $Since.AddSeconds(-5) } -ErrorAction SilentlyContinue)
+    foreach ($e in $events) { Write-Host "  --- event $($e.Id) ($($e.ProviderName)) ---`n$($e.Message)" }
+    if (-not $events.Count) { Write-Host '  no Application Error event recorded' }
+    Write-Host "  state after the crash: $(Format-Snapshot (Get-Snapshot $DefaultDir))"
 }
 function Invoke-Setup([string]$Path, [string]$Arguments) { Invoke-Exe $Path $Arguments }
 # Run the uninstaller from a copy, as NSIS itself does, but waiting for it.
