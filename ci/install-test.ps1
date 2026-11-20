@@ -110,6 +110,11 @@ function Write-CrashInfo([int]$Code, [datetime]$Since) {
     $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1001; StartTime = $Since.AddSeconds(-5) } -ErrorAction SilentlyContinue)
     foreach ($e in $events) { Write-Host "  --- event $($e.Id) ($($e.ProviderName)) ---`n$($e.Message)" }
     if (-not $events.Count) { Write-Host '  no Application Error event recorded' }
+    $trace = Join-Path $env:TEMP 'ism-setup-trace.log'
+    if (Test-Path $trace) {
+        Write-Host '  --- installer trace (last 40 lines) ---'
+        Get-Content $trace -Tail 40 | ForEach-Object { Write-Host "  $_" }
+    }
     Write-Host "  state after the crash: $(Format-Snapshot (Get-Snapshot $DefaultDir))"
 }
 function Invoke-Setup([string]$Path, [string]$Arguments) { Invoke-Exe $Path $Arguments }

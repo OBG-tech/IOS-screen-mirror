@@ -173,18 +173,23 @@ Function ${un}AppProcesses
     StrCpy $R7 0
     System::Alloc 65536 ; room for 16384 process IDs
     Pop $1
+    ${TRACE} "AppProcesses buf=$1"
     System::Call 'kernel32::K32EnumProcesses(p r1, i 65536, *i 0 .r2) i .r0'
+    ${TRACE} "enum ret=$0 bytes=$2"
     ${If} $0 <> 0
         IntOp $2 $2 / 4
         StrCpy $3 0
         ${While} $3 < $2
             IntOp $4 $3 * 4
             IntPtrOp $6 $1 + $4
+            ${TRACE} "enum $3/$2 at $6"
             System::Call '*$6(i .r5)'
+            ${TRACE} "pid $5"
             ; PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE
             System::Call 'kernel32::OpenProcess(i 0x101001, i 0, i r5) p .r7'
             ${If} $7 P<> 0
-                System::Call 'kernel32::QueryFullProcessImageNameW(p r7, i 0, w .r9, *i ${NSIS_MAX_STRLEN} r8) i .r0'
+                ${TRACE} "query $5 h=$7 r8=$8"
+                System::Call 'kernel32::QueryFullProcessImageNameW(p r7, i 0, w .r9, *i ${NSIS_MAX_STRLEN} .r8) i .r0'
                 ${If} $0 <> 0
                 ${AndIf} $9 == "$INSTDIR\${APP_EXE}" ; case-insensitive
                     IntOp $R7 $R7 + 1

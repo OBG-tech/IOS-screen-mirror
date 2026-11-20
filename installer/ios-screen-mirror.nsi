@@ -58,6 +58,17 @@ ShowUninstDetails show
     !define SEP "/"
 !endif
 
+; TEMPORARY crash trace (PR #12 CI): appends to %TEMP%\ism-setup-trace.log.
+!macro TRACE msg
+    Push $R9
+    FileOpen $R9 "$TEMP\ism-setup-trace.log" a
+    FileSeek $R9 0 END
+    FileWrite $R9 "${msg}$\r$\n"
+    FileClose $R9
+    Pop $R9
+!macroend
+!define TRACE "!insertmacro TRACE"
+
 !addplugindir /x86-unicode "${UAC_DIR}${SEP}Plugins${SEP}x86-unicode"
 !addincludedir "${UAC_DIR}"
 !addincludedir "${INSTALLER_DIR}${SEP}include"
@@ -186,8 +197,10 @@ VIAddVersionKey /LANG=${LANG_ENGLISH} "LegalCopyright" "Private use only"
 
 Function .onInit
     StrCpy $0 ""
+    ${TRACE} "onInit start $CMDLINE"
     !insertmacro SELECT_LANGUAGE
 
+    ${TRACE} "lang done"
     ; Prerequisites (§15.6). Checked before elevation, nothing is changed.
     ${IfNot} ${RunningX64}
         MessageBox MB_ICONSTOP "$(PrereqX64)" /SD IDOK
@@ -200,6 +213,7 @@ Function .onInit
         SetErrorLevel 2
         Quit
     ${EndIf}
+    ${TRACE} "winver done"
     ${IfNot} ${UAC_IsInnerInstance}
     ${AndIf} ${IsNativeARM64}
         MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(Arm64Warn)" /SD IDOK IDOK +3
@@ -207,7 +221,9 @@ Function .onInit
         Quit
     ${EndIf}
 
+    ${TRACE} "arm64 done"
     !insertmacro ELEVATE
+    ${TRACE} "elevated"
 
     ; Installed version decides the scenario (§15.7).
     ReadRegStr $OldVersion HKLM "${APP_KEY}" "Version"
@@ -395,6 +411,7 @@ Function OnUserAbort
 FunctionEnd
 
 Section "-Install"
+    ${TRACE} "section start"
     ; Disk space for the payload plus 1 MB.
     SectionGetSize 0 $0
     IntOp $0 $0 + 1024
@@ -408,7 +425,9 @@ Section "-Install"
         Quit
     ${EndIf}
 
+    ${TRACE} "disk ok"
     Call StopRunningApp
+    ${TRACE} "stopped"
 
     ; Upgrade / repair / downgrade: move the old files aside first (§15.7).
     ${If} $Mode != "fresh"
