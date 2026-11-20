@@ -66,7 +66,7 @@ ios-screen-mirror is an **AirPlay screen-mirroring receiver for Windows**. An iP
 | Named-pipe IPC with owner-only DACL | Implemented | §8.5 |
 | Config / trusted devices / identity persistence with schema versioning | Implemented | §9 |
 | Error handling: single instance, panic isolation, crash minidumps, autostart path repair | Implemented; GPU device-lost **ends** the session instead of recovering | §10 |
-| NSIS installer (`setup.exe`), portable `.zip`, `SHA256SUMS.txt`, install tests, draft-release workflow | Implemented (`installer/`, `ci/package.ps1`, `ci/install-test.ps1`, `release.yml`); compiles with `makensis /WX`, **not yet run on Windows** | §15 |
+| NSIS installer (`setup.exe`), portable `.zip`, source `.zip` (with `third_party/`), `SHA256SUMS.txt`, install tests, draft-release workflow | Implemented (`installer/`, `ci/package.ps1`, `ci/install-test.ps1`, `release.yml`); compiles with `makensis /WX`, **not yet run on Windows** | §15 |
 
 ### 2.2 Later versions (out of scope for v0.0.1)
 

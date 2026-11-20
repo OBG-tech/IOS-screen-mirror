@@ -57,6 +57,7 @@ cat <<EOF
 | --- | --- |
 | \`ios-screen-mirror-$version-windows-x64-setup.exe\` | Installer (recommended). Silent: \`/S\` |
 | \`ios-screen-mirror-$version-windows-x64-portable.zip\` | Portable, unzip and run |
+| \`ios-screen-mirror-$version-source.zip\` | Complete source, including the pinned \`third_party/\` sources (playfair, fdk-aac) that GitHub's automatic *Source code* archives lack |
 | \`SHA256SUMS.txt\` | Checksums, \`sha256sum -c SHA256SUMS.txt\` |
 
 \`\`\`

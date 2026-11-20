@@ -18,6 +18,7 @@
 | 2026-11-19 | 按 CI-1 实现同步：检查逻辑改为 `ci/` 下的 bash / PowerShell 脚本（不再使用 `xtask` crate）；C1、C3 改为不修改产品代码的实现方式，C2 延后；记录实测 MSRV 为 1.88 与接收端代码的待修复项 |
 | 2026-11-20 | 按 CI-2 实现同步：NSIS 3.13 + UAC 插件 0.2.4c 钉在 `installer/plugins.lock`；「下一版本」安装包的版本规则；卸载测试从副本运行以取得退出码；`release.yml` 的 verify 增加 CHANGELOG 检查；新增退出码 4 |
 | 2026-11-20 | 区分发布包与开发包（§15.1.1）：`ci/package.ps1 -Release`、`_package.yml` 的 `release` 输入；开发包写安装日志，发布包不写，去掉临时调试代码；workspace 版本带预发布标识时也能打包；verify 检查 CHANGELOG 日期与对比链接；`release` job 重跑时更新已有草稿 |
+| 2026-11-21 | 发布文件增加源码包（`ci/source-archive.sh`，`release.yml` 的 `source` job，`package.ps1 -Source`）；所有发布文件以 `archive: false` 逐个上传为 artifact，不再套 zip；打包成功后删除中间 exe artifact（`cleanup` job） |
 
 ---
 
@@ -27,7 +28,7 @@
 
 1. **每个 PR 在合并前守住 Agents.md §5.3 的「完成定义」**（PR 上的 CI 手动触发，见本文 §4.1）：主机单元测试通过；MSVC 目标零警告；并且比本地多做一步——在真实 Windows 上把 exe **构建出来并跑起来**（冒烟测试）。
 2. **防止「看起来能编译、实际不能用」的产物**：构建脚本在缺少 C 工具链时会静默跳过 FairPlay / fdk-aac（`cfg(ism_no_fairplay)` / `cfg(ism_no_fdk)`）。CI 与发布构建必须强制编译原生代码，跳过即失败。
-3. **安装包可重复构建**：同一个 tag 只经由 CI 产出 §15.1 规定的三个发布文件，且这些文件都经过自动安装 / 升级 / 卸载测试。
+3. **安装包可重复构建**：同一个 tag 只经由 CI 产出 §15.1 规定的四个发布文件，其中安装包与便携版都经过自动安装 / 升级 / 卸载测试。
 4. **成本可控**：私有仓库的 Windows runner 按 2 倍分钟数计费，能在 Linux 上做的检查不放到 Windows 上做。
 
 ### 1.2 CI 能做与不能做的
@@ -225,7 +226,10 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 | --- | --- |
 | `ios-screen-mirror-<ver>-windows-x64-setup.exe` | NSIS 安装包，内含 `ios-screen-mirror.exe`、`uninstall.exe`（NSIS 生成）、`LICENSES\` |
 | `ios-screen-mirror-<ver>-windows-x64-portable.zip` | 顶层目录 `ios-screen-mirror-<ver>\`，内含 `ios-screen-mirror.exe`、`LICENSES\`、`README.txt`（中英文简要说明，含 SmartScreen 提示，§15.4） |
-| `SHA256SUMS.txt` | 上面两个文件的 SHA-256，格式与 `sha256sum` 输出一致（`<hash>  <文件名>`），可直接 `sha256sum -c` |
+| `ios-screen-mirror-<ver>-source.zip` | 仅发布包：由 `release.yml` 的 `source` job 生成（`ci/source-archive.sh`），`package.ps1 -Source` 只把它的校验和写入 `SHA256SUMS.txt` |
+| `SHA256SUMS.txt` | 上面各文件的 SHA-256，格式与 `sha256sum` 输出一致（`<hash>  <文件名>`），可直接 `sha256sum -c` |
+
+- **artifact 形式**：每个文件用 `actions/upload-artifact` 的 `archive: false` 单独上传，artifact 名就是文件名，在 Actions 页面下载得到的就是该文件本身（`.exe` 不会被套进 zip）。同一次运行内 artifact 名唯一，因此 `_package.yml` 每次运行只调用一次。下载时用 `skip-decompress: true`，避免 `.zip` 文件被自动解压。
 
 - 两类包（§15.1.1）：
   - **开发包**（`ci/package.ps1` 默认，`-PreRelease <标识>`，本地默认 `local`）：PR / main 上产出的版本号为 `<workspace 版本>-ci.<run_number>`（例如 `0.0.1-ci.42`），只作为 artifact 保留 14 天，不进入 Release。以 `makensis -DDEV_BUILD` 构建：安装 / 卸载程序写 `%TEMP%\ios-screen-mirror-setup.log`，界面标注 development build。
@@ -279,22 +283,26 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 ### 8.1 触发
 
 - 推送 tag `v*.*.*`（tag 必须指向 `main` 上的提交，workflow 中校验 `git merge-base --is-ancestor`）。**这是发布包唯一的发布途径**（§15.1.1）。PR 一律 squash 合并，tag 打在发布 PR 合入后 `main` 上的那个提交，而不是 PR 分支上的提交（后者不在 `main` 上，verify 会失败）。
-- `workflow_dispatch`，参数 `dry_run`（默认 `true`）：执行全部步骤但不创建 Release，产物作为 artifact 保留，用于发布前演练。
+- `workflow_dispatch`，参数 `dry_run`（默认 `true`）：执行全部步骤但不创建 Release，四个发布文件作为 artifact 保留，用于发布前演练。
 
 ### 8.2 流程
 
 ```
-verify ──► build (windows-2022) ──► package + install-test (_package.yml) ──► release (ubuntu)
+verify ──┬► source (ubuntu) ──────────┐
+         └► build (windows-2022) ─────┴► package + install-test (_package.yml) ──┬► release (ubuntu)
+                                                                                   └► cleanup (ubuntu)
 ```
 
 | Job | 内容 |
 | --- | --- |
 | `verify` | `ci/release-verify.sh`：tag = `v` + workspace 版本；`Cargo.lock` 无改动（`cargo metadata --locked`）；tag 指向 main；`CHANGELOG.md` 中有 `## [<版本>] - YYYY-MM-DD` 一节与 `[<版本>]: https://…` 对比链接（AGENTS.md §6.6 的发布步骤）；不在 tag 上时只允许 dry run |
+| `source` | `ci/source-archive.sh`：`ci/third-party.sh` 取得并校验钉住的第三方源码，再把 `git archive HEAD` 与 `third_party/` 打成 `ios-screen-mirror-<ver>-source.zip`（顶层目录 `ios-screen-mirror-<ver>/`，条目排序、时间戳统一为提交时间，同一提交得到相同的 zip）；以 `archive: false` 上传 |
 | `build` | 与 `ci.yml` 的 `windows` job 相同的全部步骤（clippy、测试、release 构建、`pe-check`、冒烟），**不使用 Rust 构建缓存**（发布构建从干净状态开始，避免缓存污染） |
-| `package` | 调用 `_package.yml`（`release: true`）构建**发布包**（§15.1.1：版本号为正式版本、不加 `-ci` 后缀，无安装日志），执行本文 §7 全部安装测试 |
-| `release` | 仅 tag 推送（或在 tag 上手动运行且关闭 `dry_run`）时运行。权限 `contents: write`。下载三个文件，再校验一次 `SHA256SUMS.txt`，用 `gh release create --draft --verify-tag` 创建 **草稿** Release（版本带预发布标识时同时标为 pre-release），附加三个文件；重跑时若该 tag 的草稿已存在则替换其文件与正文，已发布的 Release 绝不改动（报错，需要打新版本）；正文由 `ci/release-notes.sh` 生成：CHANGELOG 中该版本一节、变更摘要（Conventional Commits 自上一个 tag 起的 `feat` / `fix`）、SHA-256、「未签名，SmartScreen 会提示」说明、人工测试矩阵的勾选清单 |
+| `package` | 调用 `_package.yml`（`release: true`）构建**发布包**（§15.1.1：版本号为正式版本、不加 `-ci` 后缀，无安装日志），执行本文 §7 全部安装测试；`SHA256SUMS.txt` 同时包含源码包的校验和 |
+| `cleanup` | 打包成功后经 GitHub API 删除 `build` 交给 `package` 的中间 exe artifact（`release-exe-<sha>`，其内容已在安装包与便携版中），使运行页面只剩四个发布文件；权限 `actions: write`。打包失败时保留，便于排查 |
+| `release` | 仅 tag 推送（或在 tag 上手动运行且关闭 `dry_run`）时运行。权限 `contents: write`。下载四个文件（`skip-decompress`），检查文件名与数量，再校验一次 `SHA256SUMS.txt`，用 `gh release create --draft --verify-tag` 创建 **草稿** Release（版本带预发布标识时同时标为 pre-release），按安装包、便携版、源码包、`SHA256SUMS.txt` 的顺序附加四个文件（GitHub 自动附加的「Source code」不含 `third_party/`，正文中注明以 `-source.zip` 为准）；重跑时若该 tag 的草稿已存在则替换其文件与正文，已发布的 Release 绝不改动（报错，需要打新版本）；正文由 `ci/release-notes.sh` 生成：CHANGELOG 中该版本一节、变更摘要（Conventional Commits 自上一个 tag 起的 `feat` / `fix`）、SHA-256、「未签名，SmartScreen 会提示」说明、人工测试矩阵的勾选清单 |
 
-三个发布文件同时作为 artifact 保留 30 天（dry run 的产物也在这里）。
+四个发布文件同时作为同名 artifact 保留 30 天（dry run 的产物也在这里）。
 
 草稿由维护者在完成人工测试矩阵（§14）后手动点「Publish」。仓库为私有，Release 也只对有权限的人可见，符合 §11 的「私用 / 不对外分发」定位。
 
@@ -316,7 +324,7 @@ verify ──► build (windows-2022) ──► package + install-test (_package
 
 ### 9.2 安全
 
-- 默认 `permissions: contents: read`；只有 `release` job 有 `contents: write`。
+- 默认 `permissions: contents: read`；只有 `release` job 有 `contents: write`，只有 `release.yml` 的 `cleanup` job 有 `actions: write`（删除本次运行的中间 artifact）。
 - 第三方 action 一律钉 commit SHA；Dependabot 每周对 `github-actions` 与 `cargo` 发 PR。
 - 所有下载（third_party、NSIS、UAC 插件）都校验 commit SHA 或文件 SHA-256。
 - 仓库私有，不接受 fork PR；不使用 `pull_request_target`。

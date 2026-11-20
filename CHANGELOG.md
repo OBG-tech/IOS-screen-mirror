@@ -8,6 +8,10 @@ Contributor rules for this file are in [AGENTS.md §6.6](AGENTS.md#66-changelog-
 
 ## [Unreleased]
 
+### Added
+
+- Releases now include `ios-screen-mirror-<version>-source.zip`, the complete source of the release including the pinned third-party sources (playfair, fdk-aac) that GitHub's automatic *Source code* archives lack; it is listed in `SHA256SUMS.txt` (§15.1).
+
 ## [0.0.1] - 2026-11-21
 
 ### Added
