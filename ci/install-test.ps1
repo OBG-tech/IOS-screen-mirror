@@ -149,9 +149,11 @@ function Get-Values([string]$Key) {
 }
 function Get-LnkInfo([string]$Lnk) {
     if (-not (Test-Path $Lnk)) { return $null }
-    $target = (New-Object -ComObject WScript.Shell).CreateShortcut($Lnk).TargetPath
+    # Not WScript.Shell's TargetPath: it is ANSI and turns e.g. Chinese
+    # folder names into '?'. Shell.Application's ShellLinkObject is Unicode.
     $shell = New-Object -ComObject Shell.Application
     $item = $shell.Namespace((Split-Path $Lnk)).ParseName((Split-Path -Leaf $Lnk))
+    $target = if ($item -and $item.IsLink) { $item.GetLink.Path } else { $null }
     $id = if ($item) { $item.ExtendedProperty('System.AppUserModel.ID') } else { $null }
     return [pscustomobject]@{ Target = $target; Aumid = $id }
 }
