@@ -133,7 +133,7 @@ try {
         "-DUAC_DIR=$($tools.UacDir)",
         "-DICON=$icon",
         "-DIPC_PROTOCOL_VERSION=$(Get-IpcProtocolVersion)",
-        "-DINSTALLER_DIR=$((Join-Path $script:Root 'installer') -replace '\\', '/')",
+        "-DINSTALLER_DIR=$(Join-Path $script:Root 'installer')",
         $nsi
     )
     if (Test-Path $setup) { Remove-Item -Force $setup }

@@ -50,12 +50,18 @@ BrandingText "${APP_NAME} ${VERSION}"
 ShowInstDetails show
 ShowUninstDetails show
 
-!addplugindir /x86-unicode "${UAC_DIR}/Plugins/x86-unicode"
+; Build-time path separator: the Windows makensis does not accept "/" in
+; File / !include paths, the macOS / Linux one needs "/".
+!ifdef NSIS_WIN32_MAKENSIS
+    !define SEP "\"
+!else
+    !define SEP "/"
+!endif
+
+!addplugindir /x86-unicode "${UAC_DIR}${SEP}Plugins${SEP}x86-unicode"
 !addincludedir "${UAC_DIR}"
-!addincludedir "${INSTALLER_DIR}/include"
-!addincludedir "${INSTALLER_DIR}/lang"
-; Include by bare name only: the Windows makensis does not resolve an
-; !include path containing "/", while include directories work everywhere.
+!addincludedir "${INSTALLER_DIR}${SEP}include"
+!addincludedir "${INSTALLER_DIR}${SEP}lang"
 
 !include MUI2.nsh
 !include LogicLib.nsh
@@ -405,9 +411,9 @@ Section "-Install"
     ClearErrors
     SetOverwrite on
     SetOutPath "$INSTDIR"
-    File "/oname=${APP_EXE}" "${PAYLOAD_DIR}/${APP_EXE}"
+    File "/oname=${APP_EXE}" "${PAYLOAD_DIR}${SEP}${APP_EXE}"
     SetOutPath "$INSTDIR\LICENSES"
-    File "${PAYLOAD_DIR}/LICENSES/*.txt"
+    File "${PAYLOAD_DIR}${SEP}LICENSES${SEP}*.txt"
     SetOutPath "$INSTDIR"
     WriteUninstaller "$INSTDIR\uninstall.exe"
     IntOp $Rollback $Rollback | 1
