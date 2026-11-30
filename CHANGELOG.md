@@ -8,6 +8,12 @@ Contributor rules for this file are in [AGENTS.md §6.6](AGENTS.md#66-changelog-
 
 ## [Unreleased]
 
+### Fixed
+
+- Audio now recovers without reconnecting when iOS tears down and re-establishes only the audio stream while switching live streams. The receiver previously left the old audio sockets running and could not restart the audio pipeline (§4.3, §6).
+- Mirroring no longer stops with a "session lost" notice when the sender changes resolution, for example when a video starts playing in the Bilibili app (stream switches from the screen size to 3840×2160). Frames left over from the old resolution were drawn with the new size and rejected by the GPU, and any such render error was treated as a lost GPU. Now only a real device removal or reset ends the session; other render errors drop the frame (§10).
+- Turning the iPhone / iPad volume all the way down now silences the mirrored audio. The bottom of the iOS volume slider (-30 dB on the AirPlay scale) was played as a faint -30 dB instead of being muted, and a volume change sent before the audio stream started was ignored, so a session could start at full volume (§6.1).
+
 ## [0.0.1] - 2026-11-21
 
 ### Added

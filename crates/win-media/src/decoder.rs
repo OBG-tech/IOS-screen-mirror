@@ -34,6 +34,11 @@ pub enum DecodedFrame {
     Gpu {
         texture: ID3D11Texture2D,
         index: u32,
+        /// Frame size in effect when this frame was output. A resolution
+        /// change can flush old-size frames and switch the output type within
+        /// one `decode` call, so the size must travel with the frame.
+        width: u32,
+        height: u32,
         sample: IMFSample,
     },
     /// NV12 in system memory (CPU decoding).
@@ -110,6 +115,17 @@ fn create_mft(codec: VideoCodec) -> Result<IMFTransform> {
             CoTaskMemFree(Some(acts as *const _));
         }
         result
+    }
+}
+
+impl DecodedFrame {
+    /// Size of this frame as reported by the decoder when it was output.
+    pub fn size(&self) -> (u32, u32) {
+        match self {
+            DecodedFrame::Gpu { width, height, .. } | DecodedFrame::Cpu { width, height, .. } => {
+                (*width, *height)
+            }
+        }
     }
 }
 
@@ -321,6 +337,8 @@ impl Decoder {
                     emit(DecodedFrame::Gpu {
                         texture,
                         index,
+                        width: self.width,
+                        height: self.height,
                         sample: s.clone(),
                     });
                 }

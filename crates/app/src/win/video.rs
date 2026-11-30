@@ -214,17 +214,21 @@ fn decode_loop(
                     Ok(()) => {
                         failures = 0;
                         need_key = false;
-                        let size = dec.size();
-                        if size != last_size && size.0 > 0 {
-                            last_size = size;
-                            events.send(UiEvent::VideoFormat {
-                                id,
-                                width: size.0,
-                                height: size.1,
-                                codec: dec.codec(),
-                            });
-                        }
+                        let codec = dec.codec();
                         for f in out {
+                            // Per-frame size: on a resolution change the
+                            // decoder may flush old-size frames in the same
+                            // call that switches to the new size.
+                            let size = f.size();
+                            if size != last_size && size.0 > 0 {
+                                last_size = size;
+                                events.send(UiEvent::VideoFormat {
+                                    id,
+                                    width: size.0,
+                                    height: size.1,
+                                    codec,
+                                });
+                            }
                             let msg = RenderMsg::Frame {
                                 frame: SendCom(f),
                                 width: size.0,
@@ -272,6 +276,7 @@ fn render_loop(
 ) {
     let mut st = RenderState {
         renderer: None,
+        failures: 0,
         visible: true,
         device,
         events,
@@ -329,16 +334,35 @@ fn render_loop(
             }
         }
         let r = st.renderer.as_mut().unwrap();
-        if let Err(e) = r.present(&cur.0 .0, cur.1, cur.2) {
-            tracing::error!(error = %e, "present failed");
-            st.events.send(UiEvent::DeviceLost { id: st.id });
-            st.renderer = None;
+        match r.present(&cur.0 .0, cur.1, cur.2) {
+            Ok(()) => st.failures = 0,
+            Err(e) if e.is_device_lost() => {
+                tracing::error!(error = %e, "present failed: device lost");
+                st.events.send(UiEvent::DeviceLost { id: st.id });
+                st.renderer = None;
+            }
+            Err(e) => {
+                // A single bad frame (e.g. around a resolution change) must
+                // not end the session; drop it and keep going (§10).
+                st.failures += 1;
+                tracing::warn!(error = %e, failures = st.failures, "present failed; frame dropped");
+                if st.failures >= MAX_PRESENT_FAILURES {
+                    tracing::error!("too many consecutive present failures; ending the session");
+                    st.events.send(UiEvent::DeviceLost { id: st.id });
+                    st.renderer = None;
+                }
+            }
         }
     }
 }
 
+/// Consecutive non-device-lost present failures (~0.5 s at 60 fps) before
+/// the session is ended.
+const MAX_PRESENT_FAILURES: u32 = 30;
+
 struct RenderState {
     renderer: Option<Renderer>,
+    failures: u32,
     visible: bool,
     device: SendCom<ID3D11Device>,
     events: EventSender,
@@ -355,7 +379,10 @@ impl RenderState {
                 width,
                 height,
             } => match Renderer::new(&self.device.0, hwnd.hwnd(), width, height) {
-                Ok(r) => self.renderer = Some(r),
+                Ok(r) => {
+                    self.renderer = Some(r);
+                    self.failures = 0;
+                }
                 Err(e) => {
                     tracing::error!(error = %e, "renderer init failed");
                     self.events.send(UiEvent::DeviceLost { id: self.id });

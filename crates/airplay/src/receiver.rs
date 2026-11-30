@@ -156,7 +156,8 @@ pub trait ReceiverDelegate: Send + Sync + 'static {
     fn admit(&self, req: &ConnectRequest) -> Admission;
     fn session_started(&self, info: &SessionStart) -> MediaSinks;
     fn session_ended(&self, id: u64, reason: EndReason);
-    /// iOS volume, -144 (mute) .. 0 dB.
+    /// iOS volume, -144 (mute) .. 0 dB. The slider itself spans -30..0 dB;
+    /// -30 is the bottom of the slider and must be treated as silence.
     fn volume(&self, db: f32);
 }
 
@@ -412,7 +413,24 @@ struct SessionState {
     clock: Arc<Mutex<ClockSync>>,
     video_sink: Option<Box<dyn VideoSink>>,
     audio_sink: Option<Box<dyn AudioSink>>,
+    audio: Option<AudioStream>,
     ports: Ports,
+}
+
+impl SessionState {
+    fn stop_audio(&mut self) {
+        if let Some(stream) = self.audio.take() {
+            if let Some(sink) = stream.stop() {
+                self.audio_sink = Some(sink);
+            }
+        }
+    }
+}
+
+impl Drop for SessionState {
+    fn drop(&mut self) {
+        self.stop_audio();
+    }
 }
 
 enum Reply {
@@ -690,6 +708,9 @@ impl Connection {
                             == Some(96)
                     });
                 if only_audio {
+                    if let Some(sess) = self.session.as_mut() {
+                        sess.stop_audio();
+                    }
                     return Reply::Resp(Response::ok());
                 }
             }
@@ -843,6 +864,7 @@ impl Connection {
             clock,
             video_sink: Some(sinks.video),
             audio_sink: Some(sinks.audio),
+            audio: None,
             ports,
         });
         self.publish_ports();
@@ -909,6 +931,7 @@ impl Connection {
                     out.push(Value::Dictionary(r));
                 }
                 96 => {
+                    sess.stop_audio();
                     let remote_control = d
                         .get("controlPort")
                         .and_then(|v| v.as_unsigned_integer())
@@ -949,20 +972,22 @@ impl Connection {
                         .udp_wake
                         .lock()
                         .push(loopback_for(scope, control_port));
-                    if let Some(mut sink) = sess.audio_sink.take() {
-                        sink.format(fmt);
-                        spawn_audio_threads(
-                            data,
-                            control,
-                            loopback_for(scope, data_port),
-                            SocketAddr::new(peer_ip, remote_control),
-                            AudioCipher::new(sess.key, sess.eiv),
-                            sink,
-                            jitter_ms,
-                            sess.clock.clone(),
-                            sess.ctl.clone(),
-                        );
-                    }
+                    let Some(mut sink) = sess.audio_sink.take() else {
+                        return Response::new(500);
+                    };
+                    sink.format(fmt);
+                    sess.audio = Some(spawn_audio_threads(
+                        data,
+                        control,
+                        loopback_for(scope, data_port),
+                        loopback_for(scope, control_port),
+                        SocketAddr::new(peer_ip, remote_control),
+                        AudioCipher::new(sess.key, sess.eiv),
+                        sink,
+                        jitter_ms,
+                        sess.clock.clone(),
+                        sess.ctl.clone(),
+                    ));
                     let mut r = Dictionary::new();
                     r.insert("type".into(), Value::Integer(96u64.into()));
                     r.insert("dataPort".into(), Value::Integer((data_port as u64).into()));
@@ -1135,38 +1160,70 @@ fn spawn_video_thread(
         });
 }
 
+struct AudioStream {
+    stopped: Arc<AtomicBool>,
+    wake: [SocketAddr; 2],
+    control_thread: Option<JoinHandle<()>>,
+    data_thread: Option<JoinHandle<Box<dyn AudioSink>>>,
+}
+
+impl AudioStream {
+    fn stop(mut self) -> Option<Box<dyn AudioSink>> {
+        self.stopped.store(true, Ordering::Release);
+        for a in self.wake {
+            let bind = if a.is_ipv4() {
+                SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0)
+            } else {
+                SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 0)
+            };
+            if let Ok(u) = UdpSocket::bind(bind) {
+                let _ = u.send_to(&[0], a);
+            }
+        }
+        if let Some(t) = self.control_thread.take() {
+            let _ = t.join();
+        }
+        self.data_thread.take()?.join().ok()
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn spawn_audio_threads(
     data: UdpSocket,
     control: UdpSocket,
     data_local: SocketAddr,
+    control_local: SocketAddr,
     remote_control: SocketAddr,
     cipher: AudioCipher,
     mut sink: Box<dyn AudioSink>,
     jitter_ms: u32,
     clock: Arc<Mutex<ClockSync>>,
     ctl: Arc<SessionCtl>,
-) {
+) -> AudioStream {
+    let stopped = Arc::new(AtomicBool::new(false));
     // Control port forwarder: resend replies and sync packets are forwarded
     // to the data socket so one thread owns the jitter buffer.
     let ctl2 = ctl.clone();
+    let stopped2 = stopped.clone();
     let fwd = control.try_clone();
-    let _ = thread::Builder::new()
+    let control_thread = thread::Builder::new()
         .name("audio-ctrl".into())
         .spawn(move || {
             let Ok(sock) = fwd else { return };
             let mut buf = [0u8; 2048];
             while let Ok((n, _)) = sock.recv_from(&mut buf) {
-                if ctl2.is_stopped() {
+                if ctl2.is_stopped() || stopped2.load(Ordering::Acquire) {
                     return;
                 }
                 if n >= 4 {
                     let _ = sock.send_to(&buf[..n], data_local);
                 }
             }
-        });
+        })
+        .ok();
 
-    let _ = thread::Builder::new()
+    let stopped3 = stopped.clone();
+    let data_thread = thread::Builder::new()
         .name("audio-rx".into())
         .spawn(move || {
             let mut jb = JitterBuffer::new(jitter_ms);
@@ -1174,8 +1231,8 @@ fn spawn_audio_threads(
             let mut missing = Vec::with_capacity(8);
             let mut resend_seq: u16 = 0;
             while let Ok((n, _from)) = data.recv_from(&mut buf) {
-                if ctl.is_stopped() {
-                    return;
+                if ctl.is_stopped() || stopped3.load(Ordering::Acquire) {
+                    break;
                 }
                 let pkt = &mut buf[..n];
                 if n < 4 {
@@ -1223,7 +1280,15 @@ fn spawn_audio_threads(
                     }
                 }
             }
-        });
+            sink
+        })
+        .ok();
+    AudioStream {
+        stopped,
+        wake: [data_local, control_local],
+        control_thread,
+        data_thread,
+    }
 }
 
 #[cfg(test)]
@@ -1290,5 +1355,72 @@ mod tests {
         assert!(!base.same_device(&other));
         other.public_key = None;
         assert!(!base.same_device(&other));
+    }
+
+    struct TestAudio(std::sync::mpsc::Sender<(Vec<u8>, u32)>);
+
+    impl AudioSink for TestAudio {
+        fn format(&mut self, _: AudioFormat) {}
+        fn frame(&mut self, aac: &[u8], rtp_timestamp: u32) {
+            let _ = self.0.send((aac.to_vec(), rtp_timestamp));
+        }
+        fn lost(&mut self, _: u32) {}
+        fn sync(&mut self, _: u32, _: u64) {}
+    }
+
+    fn start_test_audio(
+        sink: Box<dyn AudioSink>,
+        ctl: Arc<SessionCtl>,
+    ) -> (AudioStream, SocketAddr) {
+        let data = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let control = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let data_local = data.local_addr().unwrap();
+        let control_local = control.local_addr().unwrap();
+        let stream = spawn_audio_threads(
+            data,
+            control,
+            data_local,
+            control_local,
+            SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0),
+            AudioCipher::new([0; 16], [0; 16]),
+            sink,
+            40,
+            Arc::new(Mutex::new(ClockSync::default())),
+            ctl,
+        );
+        (stream, data_local)
+    }
+
+    fn send_audio(addr: SocketAddr, seq: u16, timestamp: u32, payload: &[u8]) {
+        let mut packet = vec![0x80, 0x60];
+        packet.extend_from_slice(&seq.to_be_bytes());
+        packet.extend_from_slice(&timestamp.to_be_bytes());
+        packet.extend_from_slice(&1u32.to_be_bytes());
+        packet.extend_from_slice(payload);
+        UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))
+            .unwrap()
+            .send_to(&packet, addr)
+            .unwrap();
+    }
+
+    #[test]
+    fn audio_stream_restarts_with_same_sink() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctl = SessionCtl::new(1);
+        let (stream, addr) = start_test_audio(Box::new(TestAudio(tx.clone())), ctl.clone());
+        send_audio(addr, 10, 100, b"before");
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+            (b"before".to_vec(), 100)
+        );
+
+        let sink = stream.stop().expect("audio sink must survive teardown");
+        let (stream, addr) = start_test_audio(sink, ctl);
+        send_audio(addr, 900, 98_765, b"after");
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+            (b"after".to_vec(), 98_765)
+        );
+        assert!(stream.stop().is_some());
     }
 }

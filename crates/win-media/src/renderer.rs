@@ -116,9 +116,26 @@ impl Renderer {
     /// Present a decoded frame of size `w`×`h`.
     pub fn present(&mut self, frame: &DecodedFrame, w: u32, h: u32) -> Result<()> {
         match frame {
-            DecodedFrame::Gpu { texture, index, .. } => {
-                self.last = Some((texture.clone(), *index, w, h));
-                self.draw(texture, *index, w, h)
+            DecodedFrame::Gpu {
+                texture,
+                index,
+                width,
+                height,
+                ..
+            } => {
+                // Trust the size stamped on the frame, falling back to the
+                // caller's, and never exceed the texture: a source rect larger
+                // than the surface makes VideoProcessorBlt fail with E_INVALIDARG.
+                let (fw, fh) = if *width > 0 && *height > 0 {
+                    (*width, *height)
+                } else {
+                    (w, h)
+                };
+                let mut desc = D3D11_TEXTURE2D_DESC::default();
+                unsafe { texture.GetDesc(&mut desc) };
+                let (fw, fh) = (fw.min(desc.Width), fh.min(desc.Height));
+                self.last = Some((texture.clone(), *index, fw, fh));
+                self.draw(texture, *index, fw, fh)
             }
             DecodedFrame::Cpu {
                 data,
@@ -358,7 +375,7 @@ impl Renderer {
             if hr == DXGI_STATUS_OCCLUDED {
                 self.occluded = true;
             } else if hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET {
-                return Err(MediaError::Other("GPU device lost".into()));
+                return Err(MediaError::DeviceLost);
             } else {
                 hr.ok()?;
             }

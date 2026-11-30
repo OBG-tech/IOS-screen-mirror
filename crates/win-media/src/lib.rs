@@ -27,10 +27,33 @@ pub enum MediaError {
     #[cfg(windows)]
     #[error("win32: {0}")]
     Win(#[from] windows_core::Error),
+    #[error("GPU device lost")]
+    DeviceLost,
     #[error("{0}")]
     Other(String),
     #[error("not supported: {0}")]
     Unsupported(&'static str),
+}
+
+impl MediaError {
+    /// True when the D3D device was removed or reset; every other error is
+    /// recoverable by dropping the current frame.
+    pub fn is_device_lost(&self) -> bool {
+        match self {
+            MediaError::DeviceLost => true,
+            #[cfg(windows)]
+            MediaError::Win(e) => {
+                use windows::Win32::Graphics::Dxgi::{
+                    DXGI_ERROR_DEVICE_HUNG, DXGI_ERROR_DEVICE_REMOVED, DXGI_ERROR_DEVICE_RESET,
+                };
+                let c = e.code();
+                c == DXGI_ERROR_DEVICE_REMOVED
+                    || c == DXGI_ERROR_DEVICE_RESET
+                    || c == DXGI_ERROR_DEVICE_HUNG
+            }
+            _ => false,
+        }
+    }
 }
 
 pub type Result<T> = std::result::Result<T, MediaError>;
