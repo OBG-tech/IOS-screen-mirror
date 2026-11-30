@@ -49,7 +49,7 @@ aes-gcm = "0.11"
 sha1 = "0.11"
 sha2 = "0.11"
 srp = "0.6"
-num-bigint = "0.4"
+num-bigint = "0.5"
 hex = "0.4"
 uuid = { version = "1", features = ["v4"] }
 cc = { version = "1", features = ["parallel"] }
