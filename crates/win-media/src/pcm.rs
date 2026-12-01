@@ -116,9 +116,14 @@ impl PcmConsumer {
     }
 }
 
-/// Convert dB (-144 = mute) to linear gain.
+/// Lowest audible AirPlay volume. iOS reports its slider as -30..0 dB in
+/// steps of 30/16 dB and -144 for mute; at the bottom of the slider it may
+/// send -30 instead of -144, so anything at or below -30 dB is silence.
+pub const AIRPLAY_MIN_DB: f32 = -30.0;
+
+/// Convert AirPlay volume in dB (-144 = mute, -30..0 = slider) to linear gain.
 pub fn db_to_gain(db: f32) -> f32 {
-    if db <= -144.0 {
+    if db.is_nan() || db <= AIRPLAY_MIN_DB {
         0.0
     } else {
         10f32.powf(db / 20.0)
@@ -295,6 +300,10 @@ mod tests {
         assert!(buf[0] > 0.9);
         assert!((db_to_gain(-6.0) - 0.501).abs() < 0.01);
         assert_eq!(db_to_gain(-144.0), 0.0);
+        // Bottom of the iOS slider is silence, the first step above it is not.
+        assert_eq!(db_to_gain(-30.0), 0.0);
+        assert!(db_to_gain(-28.125) > 0.0);
+        assert_eq!(db_to_gain(f32::NAN), 0.0);
     }
 
     #[test]

@@ -34,6 +34,9 @@ pub struct Shared {
     pub config: RwLock<Config>,
     pub gpus: RwLock<GpuState>,
     pub media: Mutex<Option<SessionMedia>>,
+    /// Last iOS volume (dB) of the current connection. iOS may send it before
+    /// the audio pipeline exists, so it is replayed when the pipeline starts.
+    volume_db: Mutex<Option<f32>>,
     confirm_open: AtomicBool,
 }
 
@@ -50,6 +53,7 @@ impl Shared {
             config: RwLock::new(config),
             gpus: RwLock::new(gpus),
             media: Mutex::new(None),
+            volume_db: Mutex::new(None),
             confirm_open: AtomicBool::new(false),
         })
     }
@@ -147,6 +151,9 @@ impl ReceiverDelegate for Delegate {
                 (Box::new(NullAudio), None)
             }
         };
+        if let (Some(a), Some(db)) = (&audio_out, *self.0.volume_db.lock()) {
+            a.set_volume_db(db);
+        }
         if let Some(render) = render {
             *self.0.media.lock() = Some(SessionMedia {
                 id: info.id,
@@ -175,11 +182,13 @@ impl ReceiverDelegate for Delegate {
         if let Some(m) = media {
             let _ = m.render.try_send(RenderMsg::Stop);
             drop(m.audio); // joins the audio-render thread
+            *self.0.volume_db.lock() = None;
         }
         self.0.events.send(UiEvent::SessionEnded { id, reason });
     }
 
     fn volume(&self, db: f32) {
+        *self.0.volume_db.lock() = Some(db);
         if let Some(m) = self.0.media.lock().as_ref() {
             if let Some(a) = &m.audio {
                 a.set_volume_db(db);
