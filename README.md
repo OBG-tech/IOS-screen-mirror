@@ -1,160 +1,183 @@
-# ios-screen-mirror
+# <center> IOS-Screen-Mirror
 
 <p align="center">
-  <img src="assets/icon.png" alt="ios-screen-mirror 图标" width="128">
+  <img src="assets/icon.png" alt="ios-screen-mirror icon" width="128">
 </p>
 
-在 Windows 电脑上接收 iPhone / iPad 的 **AirPlay 屏幕镜像**：打开 iOS「控制中心 → 屏幕镜像」，选择这台电脑，画面和声音就会投到 Windows 上。
+<p align="center">
+  <strong>English</strong> | <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-主打 **低占用**：解码和缩放走显卡的专用视频单元，空闲时不占 CPU，尽量不影响电脑上同时运行的游戏、剪辑等程序。
+Receive **AirPlay screen mirroring** from an iPhone or iPad on a Windows PC: open **Control Center → Screen Mirroring** on iOS, select your PC, and its screen and audio will appear on Windows.
 
-> **项目状态：v0.0.1 开发中。** 代码已完成并能在 macOS 上通过 Windows 目标的编译检查，**尚未在 Windows 实机上运行验证**。安装包与发布流程已编写（`installer/`、`.github/workflows/release.yml`），尚未在 Windows 上运行。详细设计见 [docs/v0.0.1-design.md](docs/v0.0.1-design.md)。
+The project focuses on **low resource usage**: decoding and scaling use the GPU's dedicated video hardware, idle CPU usage is effectively zero, and the impact on games, video editing, and other applications running at the same time is kept to a minimum.
 
-## 功能
+> **Project status: v0.0.1 in development.** Video and audio streaming have been verified on Windows, with controlled transmission latency and quality and relatively low performance overhead.
 
-- 被 iOS「屏幕镜像」自动发现（系统 mDNS，与 Apple Bonjour 共存）
-- H.264 最高 1080p60；有 HEVC 硬解时支持 H.265 最高 4K60
-- 镜像音频（AAC-ELD），音频输出可选「跟随系统默认」或指定设备，投屏中可热切换
-- 首次连接的设备需输入屏幕上显示的 4 位 PIN，配对过的设备免输
-- 可指定解码用的显卡（例如独显笔记本用核显解码）；没有硬解时自动改用 CPU 解码（1080p30）
-- 系统托盘常驻 + 设置窗口，界面支持简体中文 / English
+## Features
 
-暂不支持：多台设备同时投屏、纯音频 AirPlay、视频 URL 投送、自动更新。
+- Automatically discoverable by iOS **Screen Mirroring** (system mDNS, coexists with Apple Bonjour)
+- H.264 up to 1080p60; H.265 up to 4K60 when HEVC hardware decoding is available
+- Mirrored audio (AAC-ELD), with output following the system default or a selected device, and hot switching during a session
+- A four-digit PIN shown on the PC for first-time device pairing; previously paired devices connect without a PIN
+- Optional decode GPU selection (for example, using the integrated GPU on a laptop with discrete graphics); automatic CPU decoding fallback (1080p30) when hardware decoding is unavailable
+- System tray and settings window, with Simplified Chinese and English interfaces
 
-## 系统要求
+Not currently supported: multiple simultaneous senders, audio-only AirPlay, video URL casting, and automatic updates.
 
-| 项目 | 要求 |
+## System Requirements
+
+| Item | Requirement |
 | --- | --- |
-| 接收端 | Windows 10 1809+ / Windows 11，x64，支持 DirectX 11 的显卡 |
-| 发送端 | iOS / iPadOS 17 及以上 |
-| H.265 / 4K | 显卡支持 HEVC 硬解，并安装 Microsoft Store 的「HEVC 视频扩展」 |
-| 网络 | 电脑与 iOS 设备在同一局域网（同一网段） |
+| Receiver | Windows 10 1809+ / Windows 11, x64, DirectX 11-capable GPU |
+| Sender | iOS / iPadOS 17 or later |
+| H.265 / 4K | HEVC hardware decoding support and Microsoft's **HEVC Video Extensions** from the Microsoft Store |
+| Network | The PC and iOS device must be on the same LAN (same subnet) |
 
-## 使用方法
+## Usage
 
-1. 运行 `IOS-screen-mirror.exe`，程序会常驻在系统托盘，并自动打开设置窗口。开机自启时只驻留托盘，不弹出设置窗口。
-2. 首次运行时如果提示防火墙未放行，点击通知（或在设置「关于」页点「修复」），在 UAC 弹窗中确认。
-3. 在 iPhone / iPad 上打开「控制中心 → 屏幕镜像」，选择电脑的名称（默认为计算机名）。
-4. 如果电脑上弹出 PIN，在 iOS 上输入即可。
+### Install Directly from a Release Package
 
-镜像窗口操作：
+1. Open the project's [Releases page](https://github.com/OBG-tech/IOS-screen-mirror/releases) and download the latest `IOS-screen-mirror-<version>-windows-x64-setup.exe`.
+2. Run the installer and follow the prompts. Administrator privileges are requested to write to Program Files, create shortcuts, and configure the firewall.
+3. After installation, start `ios-screen-mirror` and follow the steps below to connect your iPhone or iPad.
 
-| 操作 | 效果 |
+If you prefer not to install the application, download `IOS-screen-mirror-<version>-windows-x64-portable.zip`, extract it, and run `IOS-screen-mirror.exe` directly.
+
+Release packages are not currently code-signed. If Windows SmartScreen displays **Windows protected your PC** or **Unknown publisher**, verify that the file came from this project's Releases page, then click **More info → Run anyway**.
+
+1. Run `IOS-screen-mirror.exe`. The application remains in the system tray and automatically opens the settings window. When started automatically at sign-in, it stays in the tray without opening settings.
+2. If prompted that the firewall is not allowing connections, click the notification (or click **Fix** on the settings **About** page) and confirm the UAC prompt.
+3. On your iPhone or iPad, open **Control Center → Screen Mirroring** and select your PC's name (the computer name by default).
+4. If a PIN appears on the PC, enter it on the iOS device.
+
+Mirror window controls:
+
+| Action | Result |
 | --- | --- |
-| 双击画面 / F11 | 切换全屏 |
-| Esc | 退出全屏 |
-| 右键 | 全屏、窗口置顶、断开投屏 |
-| 关闭窗口 | 断开投屏 |
+| Double-click the video / F11 | Toggle fullscreen |
+| Esc | Exit fullscreen |
+| Right-click | Fullscreen, always on top, disconnect |
+| Close the window | Disconnect |
 
-托盘右键菜单可以断开投屏、切换音频输出、设置窗口置顶、打开设置、开关开机自启。左键单击：投屏中把镜像窗口带到前台，否则打开设置。
+The tray context menu can disconnect a session, switch audio output, toggle always-on-top, open settings, and toggle automatic startup. Left-clicking brings the mirror window to the foreground during a session, or opens settings when idle.
 
-### 搜不到设备或连不上？
+### Can't Find the Device or Connect?
 
-- **当前网络是「公用网络」**：Windows 默认只放行「专用网络」。推荐在 Windows 网络设置中把当前 Wi-Fi 改为「专用」；也可以在设置中选择「仍在公用网络使用」。
-- **防火墙未放行**：托盘图标显示红色错误，按上面第 2 步放行。
-- **电脑有多块网卡**（VPN、Hyper-V、WSL、VMware 虚拟网卡）：在设置「常规」页指定实际连接 Wi-Fi / 有线的网卡。
-- 日志位于 `%LOCALAPPDATA%\ios-screen-mirror\logs\`，设置「关于」页可以直接打开。
+- **The current network is Public**: Windows only allows connections on Private networks by default. Change the current Wi-Fi network to **Private** in Windows settings, or select **Use on Public network anyway** in the application settings.
+- **Firewall rules are missing**: the tray icon shows a red error. Allow access as described in step 2 above.
+- **Multiple network adapters** (VPN, Hyper-V, WSL, or VMware virtual adapters): select the adapter actually connected to your Wi-Fi or wired network on the settings **General** page.
+- Logs are located in `%LOCALAPPDATA%\ios-screen-mirror\logs\` and can be opened directly from the settings **About** page.
 
-## 软件架构
+## Software Architecture
 
-### 进程模型
+### Process Model
 
 ```
-IOS-screen-mirror.exe              主进程（常驻托盘）
-├─ 主线程                          Win32 消息循环：托盘、PIN / 确认弹窗、镜像窗口
-├─ ipc-server                      命名管道服务，供设置窗口和安装程序通信
-├─ rtsp-listener / session-ctrl    AirPlay 控制连接（RTSP / HTTP）
-├─ video-rx → video-decode → render     视频：解密 → Media Foundation 硬解 → D3D11 呈现
-└─ audio-rx → audio-decode → audio-render   音频：解密 → AAC-ELD 解码 → WASAPI 输出
+IOS-screen-mirror.exe              Main process (resident in the system tray)
+├─ Main thread                     Win32 message loop: tray, PIN/confirmation dialogs, mirror window
+├─ ipc-server                      Named-pipe service for the settings window and installer
+├─ rtsp-listener / session-ctrl    AirPlay control connections (RTSP / HTTP)
+├─ video-rx → video-decode → render     Video: decrypt → Media Foundation hardware decode → D3D11 presentation
+└─ audio-rx → audio-decode → audio-render   Audio: decrypt → AAC-ELD decode → WASAPI output
 
-IOS-screen-mirror.exe --settings   设置窗口（egui 子进程，正常启动时自动打开、之后按需打开；
-                                   关闭即退出，主进程退出或崩溃时随之关闭）
+IOS-screen-mirror.exe --settings   Settings window (egui child process, opened automatically on normal
+                                   startup and on demand thereafter; exits when closed or when the
+                                   main process exits or crashes)
 ```
 
-- 没有异步运行时，全部是阻塞 I/O + 专用线程，空闲时没有任何轮询。
-- 视频路径零拷贝：解码后的帧一直留在显存里，由硬件视频处理器缩放后直接 Present。
-- 设置窗口是独立进程，只通过命名管道读写配置；配置文件只由主进程写入。它只在连上主进程后才创建窗口，管道断开即退出，不会留下孤立窗口。
+- No async runtime: only blocking I/O and dedicated threads, with no polling while idle.
+- Zero-copy video path: decoded frames remain in VRAM and are scaled by the hardware video processor before presentation.
+- The settings window is a separate process that reads and writes configuration exclusively through a named pipe; only the main process writes configuration files. It creates its window only after connecting to the main process and exits when the pipe disconnects, leaving no orphaned windows.
 
-### 模块划分
+### Module Overview
 
-项目是一个 Cargo workspace，按「协议 / 平台 / 界面」分层，依赖只从上往下，`app` 是唯一把各部分组装起来的地方：
+The project is a Cargo workspace layered by protocol, platform, and interface. Dependencies point downward only, and `app` is the only module that assembles all the components:
 
 ```
 app ─────────► settings-ui, win-media, win-platform, airplay, aac-eld, ism-common, i18n
 settings-ui ─► ism-common, win-platform, i18n
 win-media ───► ism-common
 ism-common ──► i18n
-airplay、aac-eld、win-platform、i18n：没有内部依赖
+airplay, aac-eld, win-platform, i18n: no internal dependencies
 ```
 
-`airplay`、`aac-eld`、`ism-common`、`i18n` 与平台无关，可以在任何系统上编译和测试；`win-media`、`win-platform` 的实现只在 Windows 上编译。
+`airplay`, `aac-eld`, `ism-common`, and `i18n` are platform-independent and can be built and tested on any system. The `win-media` and `win-platform` implementations build only on Windows.
 
-| crate | 职责 |
+| Crate | Responsibility |
 | --- | --- |
-| [`airplay`](crates/airplay) | AirPlay 协议核心：TXT 记录、RTSP 解析、`/info`、pair-setup / pair-verify、SRP PIN 配对、FairPlay、会话密钥、镜像与音频流、时钟同步。通过 `ReceiverDelegate` 回调和 `VideoSink` / `AudioSink` 接口与上层交互，不依赖任何 Windows API |
-| [`aac-eld`](crates/aac-eld) | fdk-aac 的 AAC-ELD 解码封装 |
-| [`common`](crates/common)（`ism-common`） | 配置、信任设备列表、运行状态、IPC 消息定义与编解码 |
-| [`i18n`](crates/i18n) | 界面文案，编译期静态表，缺少任一语言即编译失败 |
-| [`win-media`](crates/win-media) | 显卡枚举与解码 GPU 选择、Media Foundation 解码、D3D11 渲染、WASAPI 输出与热切换、DNS-SD 注册 |
-| [`win-platform`](crates/win-platform) | 防火墙规则、注册表、命名管道、DPAPI、网络类别监听、单实例、防睡眠、崩溃转储 |
-| [`settings-ui`](crates/settings-ui) | egui 设置窗口与 IPC 客户端 |
-| [`app`](crates/app) | 可执行程序：托盘、镜像窗口、对话框、会话编排、IPC 服务、维护命令行 |
+| [`airplay`](crates/airplay) | Core AirPlay protocol: TXT records, RTSP parsing, `/info`, pair-setup / pair-verify, SRP PIN pairing, FairPlay, session keys, mirror and audio streams, and clock synchronization. Communicates with upper layers through `ReceiverDelegate` callbacks and the `VideoSink` / `AudioSink` interfaces, without depending on any Windows API |
+| [`aac-eld`](crates/aac-eld) | AAC-ELD decoding wrapper for fdk-aac |
+| [`common`](crates/common) (`ism-common`) | Configuration, trusted device list, runtime status, and IPC message definitions and codecs |
+| [`i18n`](crates/i18n) | Compile-time static interface string tables; compilation fails if either language is missing |
+| [`win-media`](crates/win-media) | GPU enumeration and decode GPU selection, Media Foundation decoding, D3D11 rendering, WASAPI output and hot switching, and DNS-SD registration |
+| [`win-platform`](crates/win-platform) | Firewall rules, registry, named pipes, DPAPI, network category monitoring, single instance, sleep prevention, and crash dumps |
+| [`settings-ui`](crates/settings-ui) | egui settings window and IPC client |
+| [`app`](crates/app) | Executable: tray, mirror window, dialogs, session orchestration, IPC service, and maintenance CLI |
 
-## 从源码构建
+## Building from Source
 
-### 在 Windows 上构建
+### Building on Windows
 
-需要 Rust（stable）、Visual Studio Build Tools（MSVC + Windows SDK）和 Git。playfair 与 fdk-aac 的固定版本源码及许可证已随仓库提供在 `third_party\`，无需单独下载。
+Rust (stable), Visual Studio Build Tools (MSVC + Windows SDK), and Git are required. Pinned playfair and fdk-aac source code and licenses are included in `third_party\`; no separate download is needed.
 
 ```powershell
 cargo build --release
 ```
 
-产物：`target\release\IOS-screen-mirror.exe`。C 运行库为静态链接，不依赖 VC++ 运行库。
+Output: `target\release\IOS-screen-mirror.exe`. The C runtime is statically linked, so the Visual C++ runtime is not required.
 
-### 在 macOS / Linux 上交叉编译
+### Cross-compiling from macOS / Linux
 
-已在 macOS（Apple Silicon）上验证可以产出完整的 `IOS-screen-mirror.exe`（含 C 代码、版本信息和清单资源）。
+Building a complete `IOS-screen-mirror.exe` (including C code, version information, and manifest resources) has been verified on macOS (Apple Silicon).
 
 ```bash
-brew install llvm                       # 提供 clang-cl、llvm-lib、llvm-rc
-cargo install --locked cargo-xwin       # 首次构建时自动下载 MSVC CRT 与 Windows SDK
+brew install llvm                       # Provides clang-cl, llvm-lib, and llvm-rc
+cargo install --locked cargo-xwin       # Automatically downloads the MSVC CRT and Windows SDK on first build
 rustup target add x86_64-pc-windows-msvc
-export PATH="$(brew --prefix llvm)/bin:$PATH"   # Homebrew 的 llvm 不会自动加入 PATH
+export PATH="$(brew --prefix llvm)/bin:$PATH"   # Homebrew's LLVM is not added to PATH automatically
 cargo xwin build --release --target x86_64-pc-windows-msvc
 ```
 
-链接使用 Rust 自带的 rust-lld，不需要另装 lld。链接时出现的 `LNK4099`（找不到 libcmt 的 pdb）警告可以忽略。
+Linking uses Rust's bundled rust-lld; no separate lld installation is required. `LNK4099` warnings about missing libcmt PDB files can be ignored.
 
-### 只做检查和测试
+### Checks and Tests Only
 
 ```bash
-cargo test --workspace                                        # 平台无关部分的单元测试
-cargo check --workspace --target x86_64-pc-windows-msvc       # Windows 代码的类型检查
+cargo test --workspace                                        # Unit tests for platform-independent components
+cargo check --workspace --target x86_64-pc-windows-msvc       # Type-check Windows code
 ```
 
-在非 Windows 主机上做 Windows 检查时，C 代码的编译会被自动跳过，FairPlay 和 AAC 解码在运行时返回「不可用」，其余代码照常检查。也可以设置 `ISM_SKIP_NATIVE=1` 强制跳过。
+When checking the Windows target on a non-Windows host, C compilation is skipped automatically; FairPlay and AAC decoding return **unavailable** at runtime, while all other code is checked normally. Set `ISM_SKIP_NATIVE=1` to force this behavior.
 
-## 命令行参数
+## Command-Line Options
 
-| 参数 | 说明 |
+| Option | Description |
 | --- | --- |
-| （无参数） | 正常启动：常驻托盘，并自动打开设置窗口 |
-| `--tray` | 只驻留托盘，不打开设置窗口（开机自启使用） |
-| `--settings` | 设置窗口子进程（内部使用） |
-| `--firewall add [--public]` | 添加防火墙规则（需在管理员进程中运行） |
-| `--firewall remove` | 删除防火墙规则（需在管理员进程中运行） |
-| `--cleanup [--purge]` | 便携版「移除系统改动」；`--purge` 同时删除设置和配对信息 |
+| (none) | Normal startup: remain in the tray and automatically open settings |
+| `--tray` | Remain in the tray without opening settings (used for automatic startup) |
+| `--settings` | Settings window child process (internal use) |
+| `--firewall add [--public]` | Add firewall rules (must run in an administrator process) |
+| `--firewall remove` | Remove firewall rules (must run in an administrator process) |
+| `--cleanup [--purge]` | Portable version's **Remove system changes** command; `--purge` also deletes settings and pairing information |
 
-## 数据位置
+## Data Locations
 
-| 位置 | 内容 |
+| Location | Contents |
 | --- | --- |
-| `%APPDATA%\ios-screen-mirror\` | `config.toml`（设置）、`trusted_devices.toml`（已配对设备） |
-| `%LOCALAPPDATA%\ios-screen-mirror\` | `identity.toml`（本机设备身份，私钥经 DPAPI 加密）、`logs\`、`crash\` |
+| `%APPDATA%\ios-screen-mirror\` | `config.toml` (settings), `trusted_devices.toml` (paired devices) |
+| `%LOCALAPPDATA%\ios-screen-mirror\` | `identity.toml` (device identity; private key encrypted with DPAPI), `logs\`, `crash\` |
 
-## 许可与声明
+## License and Legal Notices
 
-- 本项目以 **GPL-3.0-only** 开源，完整许可证见 [`LICENSE`](LICENSE)。
-- FairPlay 握手使用来自 [UxPlay](https://github.com/FDH2/UxPlay) 的 playfair 代码（GPL-3.0）；音频解码使用 [fdk-aac](https://github.com/mstorsjo/fdk-aac)（Fraunhofer FDK AAC 许可）。两者的固定版本源码位于 `third_party/`，二进制包附带对应许可证文本；Rust 依赖的版权与许可清单位于二进制包的 `LICENSES\rust-dependencies.txt`。FDK AAC 不附带专利许可，分发与使用前需另行评估专利授权。
-- AirPlay、iPhone、iPad 是 Apple Inc. 的商标，本项目与 Apple 无关，仅作兼容性描述。
+- This project is open source under **GPL-3.0-only**. See [`LICENSE`](LICENSE) for the full license text.
+- The FairPlay handshake uses playfair code from [UxPlay](https://github.com/FDH2/UxPlay) (GPL-3.0); audio decoding uses [fdk-aac](https://github.com/mstorsjo/fdk-aac) (Fraunhofer FDK AAC license). Pinned sources for both are included in `third_party/`, and binary packages include their license texts. Rust dependency copyright and license notices are included in `LICENSES\rust-dependencies.txt` in binary packages. FDK AAC grants no patent license; evaluate patent authorization separately before distribution or use.
+- AirPlay, iPhone, and iPad are trademarks of Apple Inc. This project is not affiliated with Apple and uses these names only to describe compatibility.
+
+## Contribution
+
+Contributions of code, documentation, and translations are welcome through [Pull Requests](https://github.com/OBG-tech/IOS-screen-mirror/pulls). Before submitting, read the development, testing, and contribution guidelines in [Agents.md](Agents.md) and ensure that the relevant checks pass.
+
+---
+
+If you like this project, please consider giving it a **Star**. If you find a problem, please open an [Issue](https://github.com/OBG-tech/IOS-screen-mirror/issues).
