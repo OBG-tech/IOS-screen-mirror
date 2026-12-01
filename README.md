@@ -12,7 +12,7 @@ Receive **AirPlay screen mirroring** from an iPhone or iPad on a Windows PC: ope
 
 The project focuses on **low resource usage**: decoding and scaling use the GPU's dedicated video hardware, idle CPU usage is effectively zero, and the impact on games, video editing, and other applications running at the same time is kept to a minimum.
 
-> **Project status: v0.0.1 in development.** Video and audio streaming have been verified on Windows, with controlled transmission latency and quality and relatively low performance overhead.
+> **Current release: v0.0.2.** Video and audio streaming have been verified on Windows, with controlled latency and quality and relatively low performance overhead.
 
 ## Features
 

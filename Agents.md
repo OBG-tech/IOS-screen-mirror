@@ -189,7 +189,7 @@ cargo test --workspace                                         # host unit tests
 cargo check --workspace --all-targets --target x86_64-pc-windows-msvc
 cargo build --release                                          # on Windows
 cargo xwin build --release --target x86_64-pc-windows-msvc     # cross build (needs LLVM on PATH)
-pwsh ci/package.ps1 -Exe target/release/IOS-screen-mirror.exe   # development package (0.0.1-local) in dist/
+pwsh ci/package.ps1 -Exe target/release/IOS-screen-mirror.exe   # development package (0.0.2-local) in dist/
 ```
 
 - There are two package kinds (design §15.1.1). **Development packages** (default; version `<ver>-ci.<run>` in CI, `<ver>-local` locally) have an installer that logs to `%TEMP%\ios-screen-mirror-setup.log` and says "development build". **Release packages** (`ci/package.ps1 -Release`) have exactly the workspace version and write no log; only `release.yml` builds them, and only a pushed `v*` tag publishes them. Installer diagnostics go through the `DEVLOG` macro only, never ad-hoc temporary code.
