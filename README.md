@@ -104,13 +104,9 @@ airplay、aac-eld、win-platform、i18n：没有内部依赖
 
 ### 在 Windows 上构建
 
-需要 Rust（stable）、Visual Studio Build Tools（MSVC + Windows SDK）和 Git。
+需要 Rust（stable）、Visual Studio Build Tools（MSVC + Windows SDK）和 Git。playfair 与 fdk-aac 的固定版本源码及许可证已随仓库提供在 `third_party\`，无需单独下载。
 
 ```powershell
-# 1. 拉取第三方 C 源码（playfair、fdk-aac），放在 third_party\，不纳入版本库
-.\scripts\fetch-third-party.ps1
-
-# 2. 构建
 cargo build --release
 ```
 
@@ -124,7 +120,6 @@ cargo build --release
 brew install llvm                       # 提供 clang-cl、llvm-lib、llvm-rc
 cargo install --locked cargo-xwin       # 首次构建时自动下载 MSVC CRT 与 Windows SDK
 rustup target add x86_64-pc-windows-msvc
-./scripts/fetch-third-party.sh
 export PATH="$(brew --prefix llvm)/bin:$PATH"   # Homebrew 的 llvm 不会自动加入 PATH
 cargo xwin build --release --target x86_64-pc-windows-msvc
 ```
@@ -160,6 +155,6 @@ cargo check --workspace --target x86_64-pc-windows-msvc       # Windows 代码�
 
 ## 许可与声明
 
-- 本项目目前为 **私用 / 闭源**，不对外分发。
-- FairPlay 握手使用来自 [UxPlay](https://github.com/FDH2/UxPlay) 的 playfair 代码（GPL-3.0）；音频解码使用 [fdk-aac](https://github.com/mstorsjo/fdk-aac)（Fraunhofer FDK AAC 许可）。如需公开分发，必须先处理这两部分的许可问题，见设计文档 §11。
+- 本项目以 **GPL-3.0** 开源，完整许可证见 [`LICENSE`](LICENSE)。
+- FairPlay 握手使用来自 [UxPlay](https://github.com/FDH2/UxPlay) 的 playfair 代码（GPL-3.0）；音频解码使用 [fdk-aac](https://github.com/mstorsjo/fdk-aac)（Fraunhofer FDK AAC 许可）。两者的固定版本源码位于 `third_party/`，二进制包附带对应许可证文本。FDK AAC 不附带专利许可，分发与使用前需另行评估专利授权。
 - AirPlay、iPhone、iPad 是 Apple Inc. 的商标，本项目与 Apple 无关，仅作兼容性描述。

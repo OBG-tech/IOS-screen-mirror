@@ -32,13 +32,6 @@ runs:
         shared-key: ${{ inputs.cache-key }}
         save-if: ${{ github.ref == 'refs/heads/main' }}
 
-    - name: Third-party cache
-      if: inputs.third-party == 'true'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: third_party
-        key: third-party-${{ runner.os }}-${{ hashFiles('ci/third-party.lock', 'scripts/fetch-third-party.sh') }}
-
     - name: Fetch and verify third-party sources
       if: inputs.third-party == 'true'
       shell: bash

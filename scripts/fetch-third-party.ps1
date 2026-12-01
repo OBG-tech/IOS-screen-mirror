@@ -1,4 +1,4 @@
-# Fetch pinned third-party C sources into third_party\ (not committed, see .gitignore).
+# Refresh the vendored third-party C sources in third_party\.
 #   - playfair + fairplay glue from UxPlay (GPL-3.0, see docs §11)
 #   - fdk-aac (Fraunhofer FDK AAC license)
 # Usage (PowerShell, git in PATH):  .\scripts\fetch-third-party.ps1
@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 $TP = Join-Path $Root 'third_party'
 $UxPlayRef = if ($env:UXPLAY_REF) { $env:UXPLAY_REF } else { 'v1.73.7' }
-$FdkRef = if ($env:FDK_REF) { $env:FDK_REF } else { 'v2.0.3' }
+$FdkRef = if ($env:FDK_REF) { $env:FDK_REF } else { 'v3.0.0' }
 New-Item -ItemType Directory -Force -Path $TP | Out-Null
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("ism-tp-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $tmp | Out-Null
@@ -15,9 +15,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'cloning UxPlay failed' }
     $pf = Join-Path $TP 'playfair'
     if (Test-Path $pf) { Remove-Item -Recurse -Force $pf }
-    New-Item -ItemType Directory -Path $pf | Out-Null
     $lib = Join-Path $tmp 'uxplay\lib'
-    Copy-Item (Join-Path $lib 'playfair\*.c'), (Join-Path $lib 'playfair\*.h') $pf
+    Copy-Item -Recurse (Join-Path $lib 'playfair') $pf
     Copy-Item (Join-Path $lib 'fairplay_playfair.c'), (Join-Path $lib 'fairplay.h') $pf
     $lic = Join-Path $tmp 'uxplay\LICENSE'
     Copy-Item $lic (Join-Path $pf 'LICENSE')

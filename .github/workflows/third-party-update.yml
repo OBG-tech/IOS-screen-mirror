@@ -1,0 +1,65 @@
+name: Third-party updates
+
+on:
+  schedule:
+    # Monthly on the first day at 03:17 UTC.
+    - cron: '17 3 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: third-party-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: check, update, open PR and run CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check and fetch latest stable versions
+        id: update
+        run: bash ci/update-third-party.sh
+
+      - name: Verify upstream pins and vendored sources
+        run: bash ci/third-party.sh
+
+      - name: Create update PR and dispatch CI
+        if: steps.update.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUMMARY: ${{ steps.update.outputs.summary }}
+        run: |
+          set -euo pipefail
+          branch="chore/third-party-$(date -u +%Y%m%d)-$GITHUB_RUN_ID"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git add third_party ci/third-party.lock scripts/fetch-third-party.sh scripts/fetch-third-party.ps1 CHANGELOG.md
+          git commit -m 'chore: update third-party dependencies' -m "$SUMMARY"
+          git push --set-upstream origin "$branch"
+
+          body="$(cat <<EOF
+          ## Updates
+
+          $SUMMARY
+
+          The vendored sources, version pins, fetch-script defaults and changelog were refreshed together. Upstream tags were resolved to their pinned commits and verified.
+
+          ## Validation
+
+          CI was explicitly dispatched for this branch with \`workflow_dispatch\`. The PR is not merged automatically.
+          EOF
+          )"
+          gh pr create --base main --head "$branch" --title 'chore: update third-party dependencies' --body "$body"
+          gh workflow run ci.yml --ref "$branch"

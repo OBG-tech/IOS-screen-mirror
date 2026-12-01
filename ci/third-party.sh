@@ -3,9 +3,9 @@
 #
 #   1. Every pinned tag must still resolve to the pinned commit upstream
 #      (tags can be moved; release builds must be traceable).
-#   2. If third_party/<name>/VERSION already equals the pinned tag (CI cache
-#      hit or an earlier local fetch), keep it; otherwise run
-#      scripts/fetch-third-party.sh with the pinned refs.
+#   2. If the vendored third_party/<name>/VERSION already equals the pinned
+#      tag, keep it; otherwise run scripts/fetch-third-party.sh with the
+#      pinned refs.
 #   3. Re-check the VERSION files and the collected license texts.
 #
 # Usage: ci/third-party.sh [--offline]   (--offline skips step 1)
