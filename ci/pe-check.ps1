@@ -13,7 +13,7 @@
   dumpbin is needed.
 
 .EXAMPLE
-  pwsh ci/pe-check.ps1 -Exe target/release/ios-screen-mirror.exe
+  pwsh ci/pe-check.ps1 -Exe target/release/IOS-screen-mirror.exe
 #>
 param(
     [Parameter(Mandatory)] [string] $Exe,
@@ -104,7 +104,7 @@ Check 'P2' 'static CRT (no VC++ runtime imports)' ($crt.Count -eq 0) `
 # ---- VERSIONINFO --------------------------------------------------------
 $vi = [Diagnostics.FileVersionInfo]::GetVersionInfo($Exe)
 $viOk = ($vi.ProductName -eq 'ios-screen-mirror') -and ($vi.ProductVersion -eq $Version) -and ($vi.FileVersion -eq $Version) `
-    -and ($vi.OriginalFilename -eq 'ios-screen-mirror.exe')
+    -and ($vi.OriginalFilename -eq 'IOS-screen-mirror.exe')
 Check 'P3' 'VERSIONINFO' $viOk `
     "ProductName='$($vi.ProductName)' ProductVersion='$($vi.ProductVersion)' FileVersion='$($vi.FileVersion)' OriginalFilename='$($vi.OriginalFilename)' (want version $Version)"
 

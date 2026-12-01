@@ -29,7 +29,7 @@ BEGIN
       VALUE "FileDescription", "ios-screen-mirror"
       VALUE "FileVersion", ISM_VERSION_STR
       VALUE "ProductVersion", ISM_VERSION_STR
-      VALUE "OriginalFilename", "ios-screen-mirror.exe"
+      VALUE "OriginalFilename", "IOS-screen-mirror.exe"
       VALUE "LegalCopyright", "Private use only"
     END
   END

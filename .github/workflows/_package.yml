@@ -3,12 +3,12 @@
 # log on) and release.yml (release package: version = workspace version, no
 # installer log). Design §15.1, ci-design §6.1.
 #
-# Input artifact (from the windows / build job): ios-screen-mirror.exe and
+# Input artifact (from the windows / build job): IOS-screen-mirror.exe and
 # LICENSES/ at its root. The exe is never rebuilt here.
 #
 # Output: every release file is its own artifact, uploaded as-is (not zipped
 # by Actions) and named exactly like the file (design §15.1), e.g.
-# ios-screen-mirror-0.0.1-windows-x64-setup.exe. Artifact names are unique
+# IOS-screen-mirror-0.0.1-windows-x64-setup.exe. Artifact names are unique
 # per run, so a caller runs this workflow at most once.
 
 name: Package
@@ -21,7 +21,7 @@ on:
         type: boolean
         default: false
       exe-artifact:
-        description: Name of the artifact with ios-screen-mirror.exe and LICENSES/.
+        description: Name of the artifact with IOS-screen-mirror.exe and LICENSES/.
         type: string
         required: true
       pre-release:
@@ -30,10 +30,6 @@ on:
         default: ""
       tag:
         description: Release packages only - tag that must equal "v" + the package version; empty for a dry run.
-        type: string
-        default: ""
-      source-artifact:
-        description: Release packages only - artifact (uploaded with archive false) holding ios-screen-mirror-<ver>-source.zip; listed in SHA256SUMS.txt.
         type: string
         default: ""
       retention-days:
@@ -65,15 +61,6 @@ jobs:
 
       # NSIS and the UAC plug-in, pinned in installer/plugins.lock; the
       # SHA-256 is checked by ci/nsis.ps1 on every download.
-      # Kept as the zip it is (skip-decompress); only its checksum is needed.
-      - name: Download source archive
-        if: inputs.source-artifact != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ inputs.source-artifact }}
-          path: ${{ runner.temp }}/source
-          skip-decompress: true
-
       - name: Installer tools cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -87,13 +74,11 @@ jobs:
           RELEASE: ${{ inputs.release }}
           PRE_RELEASE: ${{ inputs.pre-release }}
           RELEASE_TAG: ${{ inputs.tag }}
-          SOURCE_ZIP: ${{ inputs.source-artifact != '' && format('{0}/source/{1}', runner.temp, inputs.source-artifact) || '' }}
         run: |
-          $a = @{ Exe = Join-Path $env:RUNNER_TEMP 'input/ios-screen-mirror.exe'; OutDir = 'dist' }
+          $a = @{ Exe = Join-Path $env:RUNNER_TEMP 'input/IOS-screen-mirror.exe'; OutDir = 'dist' }
           if ($env:RELEASE -eq 'true') { $a.Release = $true }
           if ($env:PRE_RELEASE) { $a.PreRelease = $env:PRE_RELEASE }
           if ($env:RELEASE_TAG) { $a.Tag = $env:RELEASE_TAG }
-          if ($env:SOURCE_ZIP) { $a.Source = $env:SOURCE_ZIP }
           ./ci/package.ps1 @a
 
       - name: Install tests
@@ -119,14 +104,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ${{ steps.package.outputs.zip }}
-          archive: false
-          retention-days: ${{ inputs.retention-days }}
-          if-no-files-found: error
-
-      - name: Upload checksums
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          path: ${{ steps.package.outputs.sums }}
           archive: false
           retention-days: ${{ inputs.retention-days }}
           if-no-files-found: error

@@ -1,6 +1,6 @@
 [package]
 name = "settings-ui"
-description = "egui settings window, run as `ios-screen-mirror.exe --settings` child process (§8.2)"
+description = "egui settings window, run as `IOS-screen-mirror.exe --settings` child process (§8.2)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

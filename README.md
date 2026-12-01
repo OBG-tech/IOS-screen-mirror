@@ -32,7 +32,7 @@
 
 ## 使用方法
 
-1. 运行 `ios-screen-mirror.exe`，程序会常驻在系统托盘，并自动打开设置窗口。开机自启时只驻留托盘，不弹出设置窗口。
+1. 运行 `IOS-screen-mirror.exe`，程序会常驻在系统托盘，并自动打开设置窗口。开机自启时只驻留托盘，不弹出设置窗口。
 2. 首次运行时如果提示防火墙未放行，点击通知（或在设置「关于」页点「修复」），在 UAC 弹窗中确认。
 3. 在 iPhone / iPad 上打开「控制中心 → 屏幕镜像」，选择电脑的名称（默认为计算机名）。
 4. 如果电脑上弹出 PIN，在 iOS 上输入即可。
@@ -60,14 +60,14 @@
 ### 进程模型
 
 ```
-ios-screen-mirror.exe              主进程（常驻托盘）
+IOS-screen-mirror.exe              主进程（常驻托盘）
 ├─ 主线程                          Win32 消息循环：托盘、PIN / 确认弹窗、镜像窗口
 ├─ ipc-server                      命名管道服务，供设置窗口和安装程序通信
 ├─ rtsp-listener / session-ctrl    AirPlay 控制连接（RTSP / HTTP）
 ├─ video-rx → video-decode → render     视频：解密 → Media Foundation 硬解 → D3D11 呈现
 └─ audio-rx → audio-decode → audio-render   音频：解密 → AAC-ELD 解码 → WASAPI 输出
 
-ios-screen-mirror.exe --settings   设置窗口（egui 子进程，正常启动时自动打开、之后按需打开；
+IOS-screen-mirror.exe --settings   设置窗口（egui 子进程，正常启动时自动打开、之后按需打开；
                                    关闭即退出，主进程退出或崩溃时随之关闭）
 ```
 
@@ -114,11 +114,11 @@ airplay、aac-eld、win-platform、i18n：没有内部依赖
 cargo build --release
 ```
 
-产物：`target\release\ios-screen-mirror.exe`。C 运行库为静态链接，不依赖 VC++ 运行库。
+产物：`target\release\IOS-screen-mirror.exe`。C 运行库为静态链接，不依赖 VC++ 运行库。
 
 ### 在 macOS / Linux 上交叉编译
 
-已在 macOS（Apple Silicon）上验证可以产出完整的 `ios-screen-mirror.exe`（含 C 代码、版本信息和清单资源）。
+已在 macOS（Apple Silicon）上验证可以产出完整的 `IOS-screen-mirror.exe`（含 C 代码、版本信息和清单资源）。
 
 ```bash
 brew install llvm                       # 提供 clang-cl、llvm-lib、llvm-rc

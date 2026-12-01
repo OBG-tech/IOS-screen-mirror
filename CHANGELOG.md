@@ -8,6 +8,11 @@ Contributor rules for this file are in [AGENTS.md §6.6](AGENTS.md#66-changelog-
 
 ## [Unreleased]
 
+### Changed
+
+- Releases now attach only the Windows installer and portable ZIP; the custom source archive and `SHA256SUMS.txt` are no longer published (§15.1).
+- Release and development package filenames, portable/source archive top-level directories, and the main executable now use `IOS-screen-mirror` with `IOS` capitalized; internal identifiers and data locations are unchanged (§15.1).
+
 ### Fixed
 
 - Audio now recovers without reconnecting when iOS tears down and re-establishes only the audio stream while switching live streams. The receiver previously left the old audio sockets running and could not restart the audio pipeline (§4.3, §6).

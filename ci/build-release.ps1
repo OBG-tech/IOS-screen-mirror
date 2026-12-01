@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Release build of ios-screen-mirror.exe with the native C components required.
+  Release build of IOS-screen-mirror.exe with the native C components required.
 
 .DESCRIPTION
   Runs `cargo build --release -p app` with JSON messages, fails if FairPlay or
@@ -22,7 +22,7 @@ try {
     if ($LASTEXITCODE -ne 0) { Fail "cargo build failed ($LASTEXITCODE)" }
     Assert-Native $lines
 
-    $exe = Join-Path $script:Root 'target/release/ios-screen-mirror.exe'
+    $exe = Join-Path $script:Root 'target/release/IOS-screen-mirror.exe'
     if (-not (Test-Path $exe)) { Fail "expected $exe after the build" }
     Write-Host "built $exe"
     if ($env:GITHUB_OUTPUT) { Add-Content -Path $env:GITHUB_OUTPUT -Value "exe=$exe" -Encoding utf8 }

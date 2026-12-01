@@ -19,9 +19,9 @@ CI 脚本（CI-1 与 CI-2，设计见 [`docs/ci-design.md`](../docs/ci-design.md
 | `nsis.ps1` | 被 `package.ps1` 引用：下载并按 SHA-256 校验 `installer/plugins.lock` 中的 NSIS 与 UAC 插件，解压到 `.ci-tools/` | Windows；macOS / Linux 用 PATH 中同版本的 `makensis` |
 | `package.ps1 -Exe <exe> [-PreRelease ci.N]` / `-Release [-Tag vX.Y.Z] [-Source <源码包>]` | 版本一致性检查，生成 `dist/` 下的安装包、便携版 zip、`SHA256SUMS.txt`（带 `-Source` 时也列入源码包）。默认开发包（安装程序写日志），`-Release` 为发布包（设计 §15.1.1） | Windows、macOS（需 `brew install makensis` 与 pwsh） |
 | `install-test.ps1 -Setup <exe> -Zip <zip> -Version <ver>` | 安装测试 I1–I11（真实安装、卸载并删除用户数据，只在一次性机器上运行） | Windows runner |
-| `source-archive.sh <ver> <目录>` | 源码包 `ios-screen-mirror-<ver>-source.zip`：`git archive HEAD` + 钉住版本的 `third_party/`，可重复生成（设计 §15.1） | Linux（`release.yml` 的 `source` job） |
+| `source-archive.sh <ver> <目录>` | 手动生成源码包 `IOS-screen-mirror-<ver>-source.zip`：`git archive HEAD` + 钉住版本的 `third_party/`，可重复生成；不作为 Release 附件 | Linux |
 | `release-verify.sh` | 发布前检查：tag 与版本、`Cargo.lock`、tag 在 main 上、CHANGELOG 有该版本一节 | Linux |
-| `release-notes.sh <tag> <ver> <sums>` | 草稿 Release 正文 | Linux |
+| `release-notes.sh <tag> <ver>` | 草稿 Release 正文 | Linux |
 
 ### 原生组件检查
 
@@ -58,8 +58,8 @@ Windows（PowerShell 7）：
 
 ```powershell
 ./ci/build-release.ps1
-./ci/pe-check.ps1 -Exe target/release/ios-screen-mirror.exe
-./ci/smoke.ps1 -Exe target/release/ios-screen-mirror.exe
+./ci/pe-check.ps1 -Exe target/release/IOS-screen-mirror.exe
+./ci/smoke.ps1 -Exe target/release/IOS-screen-mirror.exe
 ```
 
 需要 `jq`（GitHub runner 自带）。
@@ -70,8 +70,8 @@ Windows（PowerShell 7）：
 
 - 所有包文件都以 `archive: false` 逐个上传为 artifact，名称即文件名，下载得到的就是 `.exe` / `.zip` 本身，不会再套一层 zip。
 - **打包**（`_package.yml`，开发包）：`main` 上每次推送都运行；PR 上仅当 `changes.sh` 判断改动涉及打包输入时运行。版本号为 `<workspace 版本>-ci.<run_number>`，产物保留 14 天，从不进入 Release。
-- **发布**（发布包，只经 tag）：按 AGENTS.md §6.6 完成发布提交（CHANGELOG 改名为 `## [x.y.z] - 日期` 并更新底部对比链接、`Cargo.toml` 与 `Cargo.lock` 版本），squash 合入 `main` 后，在 `main` 上的该提交推送 tag `vx.y.z`。`release.yml` 重新从干净状态构建、打包（`-Release`）、跑安装测试，生成源码包，再创建 **草稿** Release，附件为安装包、便携版、源码包与 `SHA256SUMS.txt` 四个文件；维护者完成正文中的人工测试清单后手动 Publish。
-- **演练**：`gh workflow run release.yml --ref <分支>`（默认 `dry_run`），执行全部步骤但不创建 Release，四个文件作为 artifact 保留 30 天。
+- **发布**（发布包，只经 tag）：按 AGENTS.md §6.6 完成发布提交（CHANGELOG 改名为 `## [x.y.z] - 日期` 并更新底部对比链接、`Cargo.toml` 与 `Cargo.lock` 版本），squash 合入 `main` 后，在 `main` 上的该提交推送 tag `vx.y.z`。`release.yml` 重新从干净状态构建、打包（`-Release`）、跑安装测试，再创建 **草稿** Release，附件只有安装包和便携版两个文件；维护者完成正文中的人工测试清单后手动 Publish。
+- **演练**：`gh workflow run release.yml --ref <分支>`（默认 `dry_run`），执行全部步骤但不创建 Release，两个文件作为 artifact 保留 30 天。
 
 本地打包（macOS）：
 

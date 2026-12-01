@@ -3,7 +3,7 @@
 ; Built only by ci/package.ps1, which passes every value below with /D:
 ;   VERSION               package version, SemVer (e.g. 0.0.1 or 0.0.1-ci.42)
 ;   VERSION_NUM           numeric x.y.z.0 for the version resource
-;   PAYLOAD_DIR           folder with ios-screen-mirror.exe and LICENSES\
+;   PAYLOAD_DIR           folder with IOS-screen-mirror.exe and LICENSES\
 ;   OUTFILE               output path of the setup exe
 ;   UAC_DIR               unpacked UAC plug-in (UAC.nsh, Plugins\x86-unicode)
 ;   ICON                  installer / uninstaller icon
@@ -33,7 +33,7 @@
 !endif
 
 !define APP_NAME "ios-screen-mirror"
-!define APP_EXE "ios-screen-mirror.exe"
+!define APP_EXE "IOS-screen-mirror.exe"
 !define APP_USER_MODEL_ID "IosScreenMirror.App"
 !define /ifndef PUBLISHER "OBG-tech"
 !define APP_KEY "Software\${APP_NAME}"

@@ -16,7 +16,7 @@ ios-screen-mirror is an **AirPlay screen-mirroring receiver for Windows**. An iP
 | Senders | iOS / iPadOS 17+ (older may work, not tested) |
 | Language | Rust (stable, edition 2021) plus vendored C/C++ (playfair, fdk-aac) |
 | UI languages | Simplified Chinese (zh-CN), English (en-US) |
-| Executable | `ios-screen-mirror.exe` |
+| Executable | `IOS-screen-mirror.exe` |
 | Distribution | Private / closed source for now (see §11 licensing) |
 
 ### 1.1 Core goals (in priority order)
@@ -66,7 +66,7 @@ ios-screen-mirror is an **AirPlay screen-mirroring receiver for Windows**. An iP
 | Named-pipe IPC with owner-only DACL | Implemented | §8.5 |
 | Config / trusted devices / identity persistence with schema versioning | Implemented | §9 |
 | Error handling: single instance, panic isolation, crash minidumps, autostart path repair | Implemented; GPU device-lost **ends** the session instead of recovering | §10 |
-| NSIS installer (`setup.exe`), portable `.zip`, source `.zip` (with `third_party/`), `SHA256SUMS.txt`, install tests, draft-release workflow | Implemented (`installer/`, `ci/package.ps1`, `ci/install-test.ps1`, `release.yml`); compiles with `makensis /WX`, **not yet run on Windows** | §15 |
+| NSIS installer (`setup.exe`), portable `.zip`, install tests, two-file draft-release workflow | Implemented (`installer/`, `ci/package.ps1`, `ci/install-test.ps1`, `release.yml`); compiles with `makensis /WX`, **not yet run on Windows** | §15 |
 
 ### 2.2 Later versions (out of scope for v0.0.1)
 
@@ -110,7 +110,7 @@ Every change must respect these (§2.1):
 ### 4.1 Processes and threads
 
 ```
-ios-screen-mirror.exe            main process, lives in the tray
+IOS-screen-mirror.exe            main process, lives in the tray
 ├─ main thread                   Win32 message loop: tray, PIN/confirm dialogs, mirror window messages
 ├─ ipc-accept / ipc-conn         named-pipe server
 ├─ rtsp-listener / session-ctrl  AirPlay control connections (one thread per connection)
@@ -119,7 +119,7 @@ ios-screen-mirror.exe            main process, lives in the tray
 ├─ audio-rx → audio-decode → audio-render (MMCSS "Audio")
 └─ system callback threads       DNS-SD, IMMNotificationClient, INetworkEvents (post messages only)
 
-ios-screen-mirror.exe --settings settings child process (egui), started on demand
+IOS-screen-mirror.exe --settings settings child process (egui), started on demand
 ```
 
 With no session, only the main thread, the IPC accept thread and the RTSP listener exist, and all of them block.
@@ -135,7 +135,7 @@ crates/
 ├─ win-media/     GPU enumeration/selection, MF decoder, D3D11 renderer, WASAPI, DNS-SD
 ├─ win-platform/  firewall, registry, named pipes, DPAPI, network list, single instance, power, crash dumps
 ├─ settings-ui/   egui settings window + IPC client
-└─ app/           binary `ios-screen-mirror`: orchestration, tray, windows, IPC server, CLI
+└─ app/           binary `IOS-screen-mirror`: orchestration, tray, windows, IPC server, CLI
 installer/        NSIS script, zh-CN / en-US strings, plugins.lock (pinned NSIS + UAC plug-in)
 scripts/          fetch-third-party.{sh,ps1}
 docs/             design documents
@@ -189,7 +189,7 @@ cargo test --workspace                                         # host unit tests
 cargo check --workspace --all-targets --target x86_64-pc-windows-msvc
 cargo build --release                                          # on Windows
 cargo xwin build --release --target x86_64-pc-windows-msvc     # cross build (needs LLVM on PATH)
-pwsh ci/package.ps1 -Exe target/release/ios-screen-mirror.exe   # development package (0.0.1-local) in dist/
+pwsh ci/package.ps1 -Exe target/release/IOS-screen-mirror.exe   # development package (0.0.1-local) in dist/
 ```
 
 - There are two package kinds (design §15.1.1). **Development packages** (default; version `<ver>-ci.<run>` in CI, `<ver>-local` locally) have an installer that logs to `%TEMP%\ios-screen-mirror-setup.log` and says "development build". **Release packages** (`ci/package.ps1 -Release`) have exactly the workspace version and write no log; only `release.yml` builds them, and only a pushed `v*` tag publishes them. Installer diagnostics go through the `DEVLOG` macro only, never ad-hoc temporary code.

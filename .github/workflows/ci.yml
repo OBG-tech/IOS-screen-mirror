@@ -130,7 +130,7 @@ jobs:
       - name: Upload exe
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-screen-mirror-${{ github.sha }}
+          name: IOS-screen-mirror-${{ github.sha }}
           path: ${{ runner.temp }}/exe
           retention-days: 7
           if-no-files-found: error
@@ -150,7 +150,7 @@ jobs:
     if: needs.changes.outputs.build == 'true' && (github.event_name == 'push' || needs.changes.outputs.package == 'true')
     uses: ./.github/workflows/_package.yml
     with:
-      exe-artifact: ios-screen-mirror-${{ github.sha }}
+      exe-artifact: IOS-screen-mirror-${{ github.sha }}
       pre-release: ci.${{ github.run_number }}
 
   ci-ok:

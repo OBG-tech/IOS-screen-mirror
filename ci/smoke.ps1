@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Start-up smoke test of ios-screen-mirror.exe (ci-design §5.2).
+  Start-up smoke test of IOS-screen-mirror.exe (ci-design §5.2).
 
 .DESCRIPTION
   Answers one question: does the exe start on a clean Windows machine without
@@ -37,7 +37,7 @@
   folder under -WorkDir for the started processes.
 
 .EXAMPLE
-  pwsh ci/smoke.ps1 -Exe target/release/ios-screen-mirror.exe
+  pwsh ci/smoke.ps1 -Exe target/release/IOS-screen-mirror.exe
 #>
 param(
     [Parameter(Mandatory)] [string] $Exe,

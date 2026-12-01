@@ -4,14 +4,14 @@
 
 .DESCRIPTION
   Produces in -OutDir (names from design §15.1):
-    ios-screen-mirror-<ver>-windows-x64-setup.exe     NSIS installer
-    ios-screen-mirror-<ver>-windows-x64-portable.zip  ios-screen-mirror-<ver>\{exe, LICENSES\, README.txt}
+    IOS-screen-mirror-<ver>-windows-x64-setup.exe     NSIS installer
+    IOS-screen-mirror-<ver>-windows-x64-portable.zip  IOS-screen-mirror-<ver>\{exe, LICENSES\, README.txt}
     SHA256SUMS.txt                                    `sha256sum -c` format, also
                                                       listing the -Source archive
 
-  -Source <ios-screen-mirror-<ver>-source.zip> (release packages only, from
-  ci/source-archive.sh) adds the source archive to SHA256SUMS.txt; the file
-  itself stays where it is (release.yml uploads it from its own job).
+  -Source <IOS-screen-mirror-<ver>-source.zip> optionally adds an existing
+  source archive to SHA256SUMS.txt. Source archives and checksum files are
+  local packaging outputs, not GitHub Release attachments.
 
   The exe is never rebuilt: what was tested is what ships.
 
@@ -38,8 +38,8 @@
   `kind` (dev | release), `setup`, `zip`, `sums` and `dir`.
 
 .EXAMPLE
-  pwsh ci/package.ps1 -Exe target/release/ios-screen-mirror.exe -PreRelease ci.42
-  pwsh ci/package.ps1 -Exe target/release/ios-screen-mirror.exe -Release -Tag v0.0.1 -Source dist/ios-screen-mirror-0.0.1-source.zip
+  pwsh ci/package.ps1 -Exe target/release/IOS-screen-mirror.exe -PreRelease ci.42
+  pwsh ci/package.ps1 -Exe target/release/IOS-screen-mirror.exe -Release -Tag v0.0.1 -Source dist/IOS-screen-mirror-0.0.1-source.zip
 #>
 param(
     [Parameter(Mandatory)] [string] $Exe,
@@ -57,6 +57,8 @@ param(
 . "$PSScriptRoot/nsis.ps1"
 
 $AppName = 'ios-screen-mirror'
+$PackageName = 'IOS-screen-mirror'
+$AppExe = 'IOS-screen-mirror.exe'
 $LicenseFiles = 'playfair-GPL-3.0.txt', 'fdk-aac-NOTICE.txt'
 $SemVer = '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
 
@@ -98,7 +100,7 @@ if ($Version -notmatch $SemVer) { Fail "package version '$Version' is not SemVer
 if ($Source) {
     if (-not (Test-Path -PathType Leaf $Source)) { Fail "source archive $Source not found" }
     $Source = (Resolve-Path $Source).Path
-    if ((Split-Path -Leaf $Source) -ne "$AppName-$Version-source.zip") { Fail "source archive must be named $AppName-$Version-source.zip (design §15.1), got $(Split-Path -Leaf $Source)" }
+    if ((Split-Path -Leaf $Source) -ne "$PackageName-$Version-source.zip") { Fail "source archive must be named $PackageName-$Version-source.zip (design §15.1), got $(Split-Path -Leaf $Source)" }
 }
 # Numeric x.y.z for the version resource (a pre-release has no place there).
 $core = ($Version -split '[-+]', 2)[0]
@@ -134,10 +136,10 @@ if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 # Program folder, as installed (design §15.4): exe + LICENSES\.
 $payload = Join-Path $stage 'payload'
 New-Item -ItemType Directory -Force (Join-Path $payload 'LICENSES') | Out-Null
-Copy-Item $Exe (Join-Path $payload "$AppName.exe")
+Copy-Item $Exe (Join-Path $payload $AppExe)
 foreach ($f in $LicenseFiles) { Copy-Item (Join-Path $Licenses $f) (Join-Path $payload "LICENSES/$f") }
 
-$base = "$AppName-$Version-windows-x64"
+$base = "$PackageName-$Version-windows-x64"
 $setup = Join-Path $OutDir "$base-setup.exe"
 $zip = Join-Path $OutDir "$base-portable.zip"
 $sums = Join-Path $OutDir 'SHA256SUMS.txt'
@@ -173,7 +175,7 @@ try {
     if (-not $VersionOverride) {
         # ---- portable zip --------------------------------------------------
         Write-Step 'portable zip'
-        $top = Join-Path $stage 'zip' "$AppName-$Version"
+        $top = Join-Path $stage 'zip' "$PackageName-$Version"
         New-Item -ItemType Directory -Force $top | Out-Null
         Copy-Item -Recurse (Join-Path $payload '*') $top
         $readme = (Get-Content -Raw (Join-Path $script:Root 'installer/portable-README.txt')).Replace('@VERSION@', $Version)
