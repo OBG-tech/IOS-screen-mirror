@@ -3,13 +3,13 @@
 # Release packages are published ONLY from a tag (design §15.1). Push a tag
 # vX.Y.Z on the squash-merged release commit on main (AGENTS.md §6.6) to
 # build, package (release kind: no pre-release suffix, no installer log),
-# install-test and create a DRAFT GitHub release with the four release files
-# (design §15.1): setup.exe, portable.zip, source.zip and SHA256SUMS.txt. A
-# maintainer publishes the draft after the manual test checklist in its body.
+# install-test and create a DRAFT GitHub release with the two release files
+# (design §15.1): setup.exe and portable.zip. A maintainer publishes the draft
+# after the manual test checklist in its body.
 # Development packages (<ver>-ci.<run>) come from ci.yml and are never
 # released.
 #
-# The run's artifacts are exactly those four files, each uploaded as-is (not
+# The run's artifacts are exactly those two files, each uploaded as-is (not
 # zipped by Actions). The exe handed from `build` to `package` is deleted
 # once packaging succeeded.
 #
@@ -60,29 +60,6 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           PUBLISH: ${{ github.event_name == 'push' || inputs.dry_run == false }}
         run: bash ci/release-verify.sh
-
-  # Complete source of the tagged commit plus the pinned third_party/ sources
-  # (ci/source-archive.sh); GitHub's own "Source code" archives lack those.
-  source:
-    name: source archive
-    needs: verify
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    outputs:
-      artifact: ${{ steps.name.outputs.artifact }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - id: archive
-        run: bash ci/source-archive.sh '${{ needs.verify.outputs.version }}' "$RUNNER_TEMP/source"
-      - id: name
-        run: echo "artifact=$(basename '${{ steps.archive.outputs.source }}')" >> "$GITHUB_OUTPUT"
-      - name: Upload source archive
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          path: ${{ steps.archive.outputs.source }}
-          archive: false
-          retention-days: 30
-          if-no-files-found: error
 
   # Same steps as ci.yml `windows`, but from a clean target directory.
   build:
@@ -136,12 +113,11 @@ jobs:
 
   package:
     name: package
-    needs: [verify, source, build]
+    needs: [verify, build]
     uses: ./.github/workflows/_package.yml
     with:
       release: true
       exe-artifact: release-exe-${{ github.sha }}
-      source-artifact: ${{ needs.source.outputs.artifact }}
       tag: ${{ needs.verify.outputs.tag }}
       retention-days: 30
 
@@ -182,45 +158,44 @@ jobs:
       - name: Download release files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: ios-screen-mirror-${{ needs.verify.outputs.version }}-*
+          pattern: IOS-screen-mirror-${{ needs.verify.outputs.version }}-*
           merge-multiple: true
           skip-decompress: true
           path: dist
-      - name: Download checksums
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: SHA256SUMS.txt
-          skip-decompress: true
-          path: dist
-      - name: Verify checksums
+      - name: Verify release files
         working-directory: dist
         env:
           VERSION: ${{ needs.verify.outputs.version }}
         run: |
           ls -l
-          for f in "ios-screen-mirror-$VERSION-windows-x64-setup.exe"                    "ios-screen-mirror-$VERSION-windows-x64-portable.zip"                    "ios-screen-mirror-$VERSION-source.zip" SHA256SUMS.txt; do
+          for f in "IOS-screen-mirror-$VERSION-windows-x64-setup.exe" \
+                   "IOS-screen-mirror-$VERSION-windows-x64-portable.zip"; do
             test -s "$f" || { echo "::error::$f missing"; exit 1; }
           done
-          test "$(find . -type f | wc -l)" -eq 4
-          test "$(wc -l < SHA256SUMS.txt)" -eq 3
-          sha256sum -c SHA256SUMS.txt
+          test "$(find . -type f | wc -l)" -eq 2
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.verify.outputs.tag }}
           VERSION: ${{ needs.verify.outputs.version }}
         run: |
-          bash ci/release-notes.sh "$TAG" "$VERSION" dist/SHA256SUMS.txt > "$RUNNER_TEMP/notes.md"
+          bash ci/release-notes.sh "$TAG" "$VERSION" > "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
           # A re-run after the draft exists replaces its files and notes; a
           # published release is never touched.
-          # Upload order: installer, portable, source, checksums.
-          files=(dist/*-setup.exe dist/*-portable.zip dist/*-source.zip dist/SHA256SUMS.txt)
+          # Upload order: installer, portable.
+          files=(dist/*-setup.exe dist/*-portable.zip)
           draft="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)"
           if [[ "$draft" == "false" ]]; then
             echo "::error::release $TAG is already published; tag a new version instead"
             exit 1
           elif [[ "$draft" == "true" ]]; then
+            assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+            for asset in "IOS-screen-mirror-$VERSION-source.zip" SHA256SUMS.txt; do
+              if grep -Fxq "$asset" <<<"$assets"; then
+                gh release delete-asset "$TAG" "$asset" --yes
+              fi
+            done
             gh release upload "$TAG" "${files[@]}" --clobber
             gh release edit "$TAG" --title "ios-screen-mirror $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
           else

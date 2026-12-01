@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Source archive of a release (design §15.1, ci-design §8.2 `source` job).
+# Optional source archive for manual use; not uploaded by release.yml.
 #
 # Usage: ci/source-archive.sh <version> <out dir>
 #
-# Writes <out dir>/ios-screen-mirror-<version>-source.zip with one top-level
-# folder ios-screen-mirror-<version>/ holding
+# Writes <out dir>/IOS-screen-mirror-<version>-source.zip with one top-level
+# folder IOS-screen-mirror-<version>/ holding
 #   - the committed tree of HEAD (`git archive`, so nothing untracked or
 #     ignored), and
 #   - third_party/ as fetched by ci/third-party.sh (pinned playfair, fdk-aac
@@ -29,7 +29,7 @@ for f in playfair/VERSION fdk-aac/VERSION LICENSES/playfair-GPL-3.0.txt LICENSES
     [[ -s "third_party/$f" ]] || die "third_party/$f missing after ci/third-party.sh"
 done
 
-name="ios-screen-mirror-$version"
+name="IOS-screen-mirror-$version"
 mkdir -p "$out_dir"
 out="$(cd "$out_dir" && pwd)/$name-source.zip"
 stage="$(mktemp -d)"

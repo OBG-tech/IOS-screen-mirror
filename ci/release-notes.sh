@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Body of the draft GitHub release (ci-design §8.2 `release` job).
 #
-# Usage: ci/release-notes.sh <tag> <version> <SHA256SUMS.txt>  > notes.md
+# Usage: ci/release-notes.sh <tag> <version>  > notes.md
 #
 # Sections: the CHANGELOG.md entry of <version>; feat / fix commits
-# (Conventional Commits) since the previous v* tag; SHA-256 of the files;
+# (Conventional Commits) since the previous v* tag; the release files;
 # the unsigned-build note; the manual test checklist (design §14) that the
 # maintainer ticks before pressing "Publish".
 source "$(dirname "$0")/lib.sh"
@@ -12,8 +12,6 @@ cd "$ROOT" || exit 1
 
 tag="${1:?tag}"
 version="${2:?version}"
-sums="${3:?SHA256SUMS.txt}"
-[[ -f "$sums" ]] || die "$sums not found"
 
 end="$tag"
 git rev-parse -q --verify "refs/tags/$tag" >/dev/null || end=HEAD
@@ -55,17 +53,11 @@ cat <<EOF
 
 | File | |
 | --- | --- |
-| \`ios-screen-mirror-$version-windows-x64-setup.exe\` | Installer (recommended). Silent: \`/S\` |
-| \`ios-screen-mirror-$version-windows-x64-portable.zip\` | Portable, unzip and run |
-| \`ios-screen-mirror-$version-source.zip\` | Complete source, including the pinned \`third_party/\` sources (playfair, fdk-aac) that GitHub's automatic *Source code* archives lack |
-| \`SHA256SUMS.txt\` | Checksums, \`sha256sum -c SHA256SUMS.txt\` |
+| \`IOS-screen-mirror-$version-windows-x64-setup.exe\` | Installer (recommended). Silent: \`/S\` |
+| \`IOS-screen-mirror-$version-windows-x64-portable.zip\` | Portable, unzip and run |
 
-\`\`\`
-$(cat "$sums")
-\`\`\`
-
-> **Not code-signed.** Windows SmartScreen shows "Windows protected your PC" / "Unknown publisher": choose *More info* → *Run anyway*. Verify the SHA-256 first.
-> **未签名。** Windows SmartScreen 会提示「未知发布者」：点「更多信息」→「仍要运行」。运行前请先校验 SHA-256。
+> **Not code-signed.** Windows SmartScreen shows "Windows protected your PC" / "Unknown publisher": choose *More info* → *Run anyway*.
+> **未签名。** Windows SmartScreen 会提示「未知发布者」：点「更多信息」→「仍要运行」。
 
 ### Manual test checklist (design §14; tick before publishing)
 

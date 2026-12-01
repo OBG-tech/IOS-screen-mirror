@@ -43,8 +43,8 @@
   `_?=<install dir>`, so that the real exit code can be checked.
 
 .EXAMPLE
-  pwsh ci/install-test.ps1 -Setup dist/ios-screen-mirror-0.0.1-ci.42-windows-x64-setup.exe `
-       -Zip dist/ios-screen-mirror-0.0.1-ci.42-windows-x64-portable.zip -Version 0.0.1-ci.42
+  pwsh ci/install-test.ps1 -Setup dist/IOS-screen-mirror-0.0.1-ci.42-windows-x64-setup.exe `
+       -Zip dist/IOS-screen-mirror-0.0.1-ci.42-windows-x64-portable.zip -Version 0.0.1-ci.42
 #>
 param(
     [Parameter(Mandatory)] [string] $Setup,
@@ -65,7 +65,8 @@ $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIde
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Fail 'install tests must run elevated' }
 
 $App = 'ios-screen-mirror'
-$AppExe = "$App.exe"
+$PackageName = 'IOS-screen-mirror'
+$AppExe = "$PackageName.exe"
 $Aumid = 'IosScreenMirror.App'
 $Publisher = 'OBG-tech'
 $AppKey = "HKLM:\Software\$App"
@@ -264,12 +265,12 @@ try {
     Write-Step 'building the next-version installer'
     $portable = Join-Path $WorkDir 'portable'
     Expand-Archive -Path $Zip -DestinationPath $portable
-    $top = Join-Path $portable "$App-$Version"
+    $top = Join-Path $portable "$PackageName-$Version"
     $core = ($Version -split '[-+]', 2)[0] -split '\.'
     $Next = '{0}.{1}.{2}-ci.next' -f $core[0], $core[1], ([int]$core[2] + 1)
     & (Join-Path $PSScriptRoot 'package.ps1') -Exe (Join-Path $top $AppExe) -Licenses (Join-Path $top 'LICENSES') `
         -VersionOverride $Next -Release:$Release -OutDir (Join-Path $WorkDir 'next')
-    $NextSetup = Join-Path $WorkDir "next/$App-$Next-windows-x64-setup.exe"
+    $NextSetup = Join-Path $WorkDir "next/$PackageName-$Next-windows-x64-setup.exe"
     if (-not (Test-Path $NextSetup)) { Fail "next-version installer not built: $NextSetup" }
 
     # ---- I1 ----------------------------------------------------------------
@@ -363,7 +364,7 @@ try {
     Write-Step 'I10 portable: firewall add, cleanup --purge'
     $have = @(Get-Files $top)
     $want = @($AppExe, 'LICENSES\fdk-aac-NOTICE.txt', 'LICENSES\playfair-GPL-3.0.txt', 'README.txt' | Sort-Object)
-    Check 'I10' (($have -join '|') -eq ($want -join '|')) "zip holds $App-$Version\{$($want -join ', ')} (has: $($have -join ', '))"
+    Check 'I10' (($have -join '|') -eq ($want -join '|')) "zip holds $PackageName-$Version\{$($want -join ', ')} (has: $($have -join ', '))"
     $portableExe = Join-Path $top $AppExe
     Check 'I10' ((Invoke-Exe $portableExe '--firewall add') -eq 0) '--firewall add exits 0'
     $rules = @(Get-FirewallRules)
