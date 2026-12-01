@@ -8,6 +8,8 @@ Contributor rules for this file are in [Agents.md §6.6](Agents.md#66-changelog-
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-01
+
 ### Added
 
 - Vendored the pinned playfair and fdk-aac source trees in `third_party/` so every tagged source checkout contains the complete corresponding source for its binaries (§11).
@@ -52,5 +54,6 @@ Contributor rules for this file are in [Agents.md §6.6](Agents.md#66-changelog-
 - The PIN window flashed and closed at once when an iPhone started pairing, so the PIN could not be read. It now stays open until pairing succeeds, the device is locked out, or 60 s pass (§4.5).
 - iOS showed "Unable to connect" after the correct PIN was entered. PIN pairing requests sent to `/pair-setup-pin`, including the 64-byte proof field iOS uses, are now accepted (§4.5).
 
-[Unreleased]: https://github.com/OBG-tech/IOS-screen-mirror/compare/v0.0.1...HEAD
+[Unreleased]: https://github.com/OBG-tech/IOS-screen-mirror/compare/v0.0.2...HEAD
+[0.0.2]: https://github.com/OBG-tech/IOS-screen-mirror/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/OBG-tech/IOS-screen-mirror/releases/tag/v0.0.1

@@ -5375,14 +5375,14 @@ GNU General Public License v3.0 only (GPL-3.0-only)
 ================================================================================
 
 Used by:
-- aac-eld 0.0.1
-- airplay 0.0.1
-- app 0.0.1
-- ism-common 0.0.1
-- i18n 0.0.1
-- settings-ui 0.0.1
-- win-media 0.0.1
-- win-platform 0.0.1
+- aac-eld 0.0.2
+- airplay 0.0.2
+- app 0.0.2
+- ism-common 0.0.2
+- i18n 0.0.2
+- settings-ui 0.0.2
+- win-media 0.0.2
+- win-platform 0.0.2
 
 GNU GENERAL PUBLIC LICENSE
 Version 3, 29 June 2007
