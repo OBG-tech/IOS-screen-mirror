@@ -6,12 +6,13 @@
 # Writes <out dir>/IOS-screen-mirror-<version>-source.zip with one top-level
 # folder IOS-screen-mirror-<version>/ holding
 #   - the committed tree of HEAD (`git archive`, so nothing untracked or
-#     ignored), and
-#   - third_party/ as fetched by ci/third-party.sh (pinned playfair, fdk-aac
-#     and LICENSES/), so the archive builds without network access and is the
-#     complete corresponding source of the shipped exe (playfair is GPL-3.0,
-#     AGENTS.md §10).
-# GitHub's automatic "Source code" archives of a release lack third_party/.
+#     ignored), including the vendored third_party/, and
+#   - third_party/ overlaid after ci/third-party.sh checks the pinned playfair,
+#     fdk-aac and LICENSES/ inputs (playfair is GPL-3.0, AGENTS.md §10).
+# Rust dependencies are not vendored: clean builds still fetch the versions
+# locked in Cargo.lock. GitHub's automatic "Source code" archives also include
+# tracked third_party/; this script additionally verifies its pins and
+# normalizes archive timestamps.
 #
 # Every entry gets the commit time as its timestamp and entries are sorted,
 # so the same commit always gives the same archive.
@@ -25,8 +26,8 @@ need git
 need zip
 
 bash "$CI_DIR/third-party.sh"
-for f in playfair/VERSION fdk-aac/VERSION LICENSES/playfair-GPL-3.0.txt LICENSES/fdk-aac-NOTICE.txt; do
-    [[ -s "third_party/$f" ]] || die "third_party/$f missing after ci/third-party.sh"
+for f in playfair/VERSION fdk-aac/VERSION LICENSES/playfair-GPL-3.0.txt LICENSES/fdk-aac-NOTICE.txt LICENSES/rust-dependencies.txt; do
+    [[ -s "third_party/$f" ]] || die "third_party/$f is missing"
 done
 
 name="IOS-screen-mirror-$version"

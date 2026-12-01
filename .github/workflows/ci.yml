@@ -53,6 +53,10 @@ jobs:
           cache-key: lint
           # Clippy does not need FairPlay / fdk-aac compiled.
           third-party: "false"
+      - name: Install cargo-about
+        run: cargo install cargo-about --version =0.9.3 --locked --debug --features cli
+      - name: Check Rust dependency notices
+        run: bash ci/rust-licenses.sh --check
       - run: bash ci/lint.sh
         env:
           ISM_SKIP_NATIVE: "1"

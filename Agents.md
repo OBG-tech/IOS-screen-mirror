@@ -17,7 +17,7 @@ ios-screen-mirror is an **AirPlay screen-mirroring receiver for Windows**. An iP
 | Language | Rust (stable, edition 2021) plus vendored C/C++ (playfair, fdk-aac) |
 | UI languages | Simplified Chinese (zh-CN), English (en-US) |
 | Executable | `IOS-screen-mirror.exe` |
-| Distribution | Open source under GPL-3.0 (see §11 licensing) |
+| Distribution | Open source under GPL-3.0-only (see §11 licensing) |
 
 ### 1.1 Core goals (in priority order)
 
@@ -203,9 +203,10 @@ pwsh ci/package.ps1 -Exe target/release/IOS-screen-mirror.exe   # development pa
 1. `cargo test --workspace` passes on the host.
 2. `cargo check --workspace --all-targets --target x86_64-pc-windows-msvc` passes with **zero warnings**.
 3. New protocol logic in `airplay` comes with unit tests, ideally using captured real traffic as test vectors.
-4. Windows-only behaviour is tested on real hardware before it is called done. Say clearly in the PR when something was only type-checked.
-5. If the change alters behaviour described in the design document, update the document in the same PR.
-6. Every user-visible change has an entry under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md), in the same commit or PR (see §6.6).
+4. When `Cargo.lock` changes, regenerate `third_party/LICENSES/rust-dependencies.txt` with `bash ci/rust-licenses.sh` (cargo-about 0.9.3 with the `cli` feature). CI and release verification check that it is current.
+5. Windows-only behaviour is tested on real hardware before it is called done. Say clearly in the PR when something was only type-checked.
+6. If the change alters behaviour described in the design document, update the document in the same PR.
+7. Every user-visible change has an entry under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md), in the same commit or PR (see §6.6).
 
 ---
 

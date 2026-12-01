@@ -32,9 +32,9 @@ try {
     Set-Content -Path (Join-Path $fdk 'VERSION') -Value $FdkRef
 
     # License texts shipped in LICENSES\ of every build (design §15.4, ci-design C4).
+    # Keep the independently generated Rust dependency notices in this directory.
     $licDir = Join-Path $TP 'LICENSES'
-    if (Test-Path $licDir) { Remove-Item -Recurse -Force $licDir }
-    New-Item -ItemType Directory -Path $licDir | Out-Null
+    New-Item -ItemType Directory -Force -Path $licDir | Out-Null
     Copy-Item (Join-Path $pf 'LICENSE') (Join-Path $licDir 'playfair-GPL-3.0.txt')
     Copy-Item (Join-Path $fdk 'NOTICE') (Join-Path $licDir 'fdk-aac-NOTICE.txt')
     Write-Host "third_party ready: $TP"

@@ -82,7 +82,7 @@ $DataLocal = Join-Path $env:LOCALAPPDATA $App
 $SetupLog = Join-Path $env:TEMP "$App-setup.log"
 $PipeName = "$App-" + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 # Sorted like Get-Files, so the two lists compare element by element.
-$ExpectedFiles = @($AppExe, 'uninstall.exe', 'LICENSES\fdk-aac-NOTICE.txt', 'LICENSES\playfair-GPL-3.0.txt' | Sort-Object)
+$ExpectedFiles = @($AppExe, 'uninstall.exe', 'LICENSES\fdk-aac-NOTICE.txt', 'LICENSES\playfair-GPL-3.0.txt', 'LICENSES\rust-dependencies.txt' | Sort-Object)
 
 $Setup = (Resolve-Path $Setup).Path
 $Zip = (Resolve-Path $Zip).Path
@@ -363,7 +363,7 @@ try {
     # ---- I10 ---------------------------------------------------------------
     Write-Step 'I10 portable: firewall add, cleanup --purge'
     $have = @(Get-Files $top)
-    $want = @($AppExe, 'LICENSES\fdk-aac-NOTICE.txt', 'LICENSES\playfair-GPL-3.0.txt', 'README.txt' | Sort-Object)
+    $want = @($AppExe, 'LICENSES\fdk-aac-NOTICE.txt', 'LICENSES\playfair-GPL-3.0.txt', 'LICENSES\rust-dependencies.txt', 'README.txt' | Sort-Object)
     Check 'I10' (($have -join '|') -eq ($want -join '|')) "zip holds $PackageName-$Version\{$($want -join ', ')} (has: $($have -join ', '))"
     $portableExe = Join-Path $top $AppExe
     Check 'I10' ((Invoke-Exe $portableExe '--firewall add') -eq 0) '--firewall add exits 0'

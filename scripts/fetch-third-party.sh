@@ -25,7 +25,7 @@ rm -rf "$TP/fdk-aac/.git"
 echo "$FDK_REF" > "$TP/fdk-aac/VERSION"
 
 # License texts shipped in LICENSES\ of every build (design §15.4, ci-design C4).
-rm -rf "$TP/LICENSES"
+# Keep the independently generated Rust dependency notices in this directory.
 mkdir -p "$TP/LICENSES"
 cp "$TP/playfair/LICENSE" "$TP/LICENSES/playfair-GPL-3.0.txt"
 cp "$TP/fdk-aac/NOTICE" "$TP/LICENSES/fdk-aac-NOTICE.txt"

@@ -1,0 +1,17 @@
+# License policy used by ci/rust-licenses.sh (cargo-about 0.9.3).
+# For dual/multi-licensed crates, the permissive MIT/Apache-style option is
+# sufficient; accepting one branch does not require accepting every alternative.
+accepted = [
+    "0BSD",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "GPL-3.0-only",
+    "ISC",
+    "MIT",
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
