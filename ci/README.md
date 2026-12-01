@@ -9,6 +9,7 @@ CI 脚本（CI-1 与 CI-2，设计见 [`docs/ci-design.md`](../docs/ci-design.md
 | `lib.sh` / `common.ps1` | 共用函数（日志、失败、原生组件检查、读取 workspace 版本） | 被其他脚本引用 |
 | `third-party.lock` | playfair / fdk-aac 的 tag 与 commit SHA | — |
 | `third-party.sh [--offline]` | 校验上游 tag 仍指向锁定的 commit，按需运行 `scripts/fetch-third-party.sh`，再校验 `third_party/*/VERSION` | 全部 |
+| `rust-licenses.sh [--check]` | 用 cargo-about 0.9.3 为 Windows 目标生成 `LICENSES/rust-dependencies.txt`；`--check` 只校验清单是否最新 | Linux、macOS；CI lint 与 release verify |
 | `update-third-party.sh [--check]` | 检测 playfair / fdk-aac 最新稳定 tag，更新 vendored 源码、版本锁、获取脚本默认值和 CHANGELOG；`--check` 只检测不修改 | 每月更新 workflow、本地手动更新 |
 | `changes.sh <base>` | 判断是否需要编译：没有 `Cargo.toml` 或只改了文档（`docs/`、`*.md`、`LICENSE*`）时输出 `build=false` | CI `changes` job |
 | `lint.sh [--no-fmt]` | `cargo fmt --check` + `cargo clippy --workspace --all-targets -- -D warnings` | Linux（可移植代码）、Windows（全部代码，`--no-fmt`） |
@@ -50,6 +51,7 @@ S1（`--version`）待程序实现该参数后再加；版本号目前由 `pe-ch
 
 ```bash
 bash ci/third-party.sh
+bash ci/rust-licenses.sh --check
 bash ci/lint.sh
 bash ci/test.sh
 bash ci/msrv.sh
@@ -63,7 +65,13 @@ Windows（PowerShell 7）：
 ./ci/smoke.ps1 -Exe target/release/IOS-screen-mirror.exe
 ```
 
-需要 `jq`（GitHub runner 自带）。
+需要 `jq`（GitHub runner 自带）。Rust 许可证生成/校验另需精确版本的 cargo-about：
+
+```bash
+cargo install cargo-about --version =0.9.3 --locked --features cli
+```
+
+修改 `Cargo.lock` 后运行 `bash ci/rust-licenses.sh` 更新清单；不要手工编辑生成文件。
 
 ## 打包与发布（CI-2）
 

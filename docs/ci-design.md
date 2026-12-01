@@ -5,7 +5,7 @@
 | 适用版本 | v0.0.1 起 |
 | 状态 | CI-1 已实现并在 runner 上通过；CI-2 已实现（`installer/`、`ci/package.ps1`、`ci/install-test.ps1`、`_package.yml`、`release.yml`），**尚未在 runner 上运行**。待确认项见本文 §11 |
 | 日期 | 2026-11-18 |
-| CI 平台 | GitHub Actions（仓库 `OBG-tech/IOS-screen-mirror`，公开，GPL-3.0） |
+| CI 平台 | GitHub Actions（仓库 `OBG-tech/IOS-screen-mirror`，公开，GPL-3.0-only） |
 | 关联文档 | [`v0.0.1-design.md`](v0.0.1-design.md)（下文 §n 均指该文档章节，本文自身章节写作「本文 §n」） |
 
 **修订记录**
@@ -20,7 +20,7 @@
 | 2026-11-20 | 区分发布包与开发包（§15.1.1）：`ci/package.ps1 -Release`、`_package.yml` 的 `release` 输入；开发包写安装日志，发布包不写，去掉临时调试代码；workspace 版本带预发布标识时也能打包；verify 检查 CHANGELOG 日期与对比链接；`release` job 重跑时更新已有草稿 |
 | 2026-11-21 | 发布文件增加源码包（`ci/source-archive.sh`，`release.yml` 的 `source` job，`package.ps1 -Source`）；所有发布文件以 `archive: false` 逐个上传为 artifact，不再套 zip；打包成功后删除中间 exe artifact（`cleanup` job） |
 | 2026-12-01 | Release 与 workflow 附件精简为安装包和便携版；移除 `source` job 及源码包、校验文件上传；重跑已有草稿时清理旧附件 |
-| 2026-12-01 | 项目改为 GPL-3.0 公开仓库；third_party 纳入 Git 并移除其缓存；新增每月依赖更新 PR 与显式 CI 触发 |
+| 2026-12-01 | 项目改为 GPL-3.0-only 公开仓库；third_party 纳入 Git 并移除其缓存；新增每月依赖更新 PR 与显式 CI 触发 |
 | 2026-12-01 | §4.1：所有 PR 的创建、重新打开和新提交自动运行 CI，移除 `run-ci` 标签与 `unlabel` job |
 
 ---
@@ -99,6 +99,7 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 | C5 | 主进程的「数据目录」完全由 `APPDATA` / `LOCALAPPDATA` 决定（现状已如此，`Paths::from_env`），冒烟测试把它们指向临时目录，**不得**再读其他位置 | 冒烟测试互不污染、可并行 | 现状已满足 |
 | C6 | 托盘图标创建失败（例如 runner 会话中 Explorer 未就绪）时只记日志、按 `Shell_NotifyIcon` 重试策略处理，**不能**让主进程退出 | 否则冒烟测试在无托盘环境下无法进行；真实环境里 Explorer 重启时同样需要这个行为 | 现状已满足（`Tray::new` 不会失败，添加图标失败不影响主进程），待 runner 实测确认 |
 | C7 | 新增 `installer/` 下的 NSIS 脚本（M9 交付物，本文 §6.2 只规定它与 CI 的接口） | 安装包构建 | **已实现**：`installer/ios-screen-mirror.nsi`、`installer/include/`（SemVer 比较、经 IPC 关闭程序、带 AppUserModelID 的快捷方式）、`installer/lang/`（zh-CN / en-US）、便携版 `README.txt` 模板；本地用 Homebrew `makensis` 3.13 以 `/WX` 编译通过，未在 Windows 上运行 |
+| C8 | 随二进制附带完整 Rust 依赖版权与许可清单 | 满足静态链接 Rust crates 的第三方许可再分发要求 | **已实现**：`ci/rust-licenses.sh` 使用 cargo-about 0.9.3 和 `ci/rust-licenses.hbs` 生成 `third_party/LICENSES/rust-dependencies.txt`；CI lint 与 release verify 用 `--check` 验证清单与 `Cargo.lock` 同步，安装版和便携版均附带该文件 |
 
 ---
 
@@ -137,7 +138,7 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 | Job | Runner | 内容 | 预计耗时（有缓存） |
 | --- | --- | --- | --- |
 | `changes` | ubuntu | `ci/changes.sh`：树中没有 `Cargo.toml`（产品代码尚未合入 `main`）或只改了文档时输出 `build=false`；CI-2 起再判断是否改了打包相关路径 | < 30 s |
-| `lint` | ubuntu | `ci/lint.sh`：`cargo fmt --all --check`；`cargo clippy --workspace --all-targets -- -D warnings`（Linux 上只覆盖可移植代码；不编译原生 C 代码） | 2 min |
+| `lint` | ubuntu | `ci/rust-licenses.sh --check`：安装精确版本 cargo-about 0.9.3，重新生成并比较 Rust 依赖许可清单；`ci/lint.sh`：`cargo fmt --all --check`；`cargo clippy --workspace --all-targets -- -D warnings`（Linux 上只覆盖可移植代码；不编译原生 C 代码） | 3 min |
 | `test-host` | ubuntu | 获取 third_party → `cargo test --workspace --locked`。Linux 上 gcc 可以编译 playfair 与 fdk-aac，**原生代码在这里被真正测试**（AAC-ELD 解码、FairPlay 测试向量）；同时守住「可移植 crate 不得引入 Windows API」的规则（Agents.md §6.1）。`ci/test.sh` 确认原生组件被编译（本文 §3 C1）；随后 `ci/msrv.sh` | 4 min |
 | `windows` | windows-2022 | 见本文 §4.3 | 8–10 min |
 | `package`（CI-2） | windows-2022 | `push` 到 `main` 时总是运行；PR 上仅当 `ci/changes.sh` 输出 `package=true` 时运行（改动涉及 `installer/`、`ci/package.ps1` / `install-test.ps1` / `nsis.ps1` / `smoke.ps1`、third_party 获取与许可证、`crates/app/res/`、`crates/app/build.rs`、`assets/`、`Cargo.toml`（workspace 版本）、`ci.yml` / `_package.yml`）；调用 `_package.yml`（本文 §6、§7） | 6 min |
@@ -288,6 +289,8 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 
 ### 8.2 流程
 
+`verify` job 先安装精确版本 cargo-about 0.9.3 并运行 `ci/rust-licenses.sh --check`，确保发布包的 Rust 依赖许可清单与 `Cargo.lock` 同步，再执行 `ci/release-verify.sh`。
+
 ```
 verify ─► build (windows-2022) ─► package + install-test (_package.yml) ──┬► release (ubuntu)
                                                                             └► cleanup (ubuntu)
@@ -303,7 +306,7 @@ verify ─► build (windows-2022) ─► package + install-test (_package.yml) 
 
 两个发布文件同时作为同名 artifact 保留 30 天（dry run 的产物也在这里）。
 
-草稿由维护者在完成人工测试矩阵（§14）后手动点「Publish」。仓库以 GPL-3.0 公开，Release 安装包和便携版对应的完整源码由同一 tag 的公开仓库提供。
+草稿由维护者在完成人工测试矩阵（§14）后手动点「Publish」。仓库以 GPL-3.0-only 公开，Release 安装包和便携版对应的完整源码由同一 tag 的公开仓库提供。
 
 ### 8.3 预留：代码签名
 

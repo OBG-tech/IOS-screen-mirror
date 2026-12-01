@@ -54,6 +54,10 @@ jobs:
           fetch-depth: 0
       - name: Install Rust toolchain
         run: rustup toolchain install
+      - name: Install cargo-about
+        run: cargo install cargo-about --version =0.9.3 --locked --debug --features cli
+      - name: Check Rust dependency notices
+        run: bash ci/rust-licenses.sh --check
       - id: verify
         env:
           REF_TYPE: ${{ github.ref_type }}

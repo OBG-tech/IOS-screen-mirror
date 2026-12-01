@@ -59,7 +59,7 @@ param(
 $AppName = 'ios-screen-mirror'
 $PackageName = 'IOS-screen-mirror'
 $AppExe = 'IOS-screen-mirror.exe'
-$LicenseFiles = 'playfair-GPL-3.0.txt', 'fdk-aac-NOTICE.txt'
+$LicenseFiles = 'playfair-GPL-3.0.txt', 'fdk-aac-NOTICE.txt', 'rust-dependencies.txt'
 $SemVer = '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
 
 # [workspace.package] version from Cargo.toml, without needing cargo.
@@ -125,7 +125,7 @@ if (-not $Licenses) {
 }
 foreach ($f in $LicenseFiles) {
     $p = Join-Path $Licenses $f
-    if (-not (Test-Path $p) -or (Get-Item $p).Length -eq 0) { Fail "license text $p missing; run ci/third-party.sh (design §15.4)" }
+    if (-not (Test-Path $p) -or (Get-Item $p).Length -eq 0) { Fail "license text $p missing; regenerate it with ci/third-party.sh or ci/rust-licenses.sh (design §15.4)" }
 }
 
 New-Item -ItemType Directory -Force $OutDir | Out-Null

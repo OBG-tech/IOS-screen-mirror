@@ -155,6 +155,6 @@ cargo check --workspace --target x86_64-pc-windows-msvc       # Windows 代码�
 
 ## 许可与声明
 
-- 本项目以 **GPL-3.0** 开源，完整许可证见 [`LICENSE`](LICENSE)。
-- FairPlay 握手使用来自 [UxPlay](https://github.com/FDH2/UxPlay) 的 playfair 代码（GPL-3.0）；音频解码使用 [fdk-aac](https://github.com/mstorsjo/fdk-aac)（Fraunhofer FDK AAC 许可）。两者的固定版本源码位于 `third_party/`，二进制包附带对应许可证文本。FDK AAC 不附带专利许可，分发与使用前需另行评估专利授权。
+- 本项目以 **GPL-3.0-only** 开源，完整许可证见 [`LICENSE`](LICENSE)。
+- FairPlay 握手使用来自 [UxPlay](https://github.com/FDH2/UxPlay) 的 playfair 代码（GPL-3.0）；音频解码使用 [fdk-aac](https://github.com/mstorsjo/fdk-aac)（Fraunhofer FDK AAC 许可）。两者的固定版本源码位于 `third_party/`，二进制包附带对应许可证文本；Rust 依赖的版权与许可清单位于二进制包的 `LICENSES\rust-dependencies.txt`。FDK AAC 不附带专利许可，分发与使用前需另行评估专利授权。
 - AirPlay、iPhone、iPad 是 Apple Inc. 的商标，本项目与 Apple 无关，仅作兼容性描述。

@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-Contributor rules for this file are in [AGENTS.md §6.6](AGENTS.md#66-changelog-and-versioning).
+Contributor rules for this file are in [Agents.md §6.6](Agents.md#66-changelog-and-versioning).
 
 ## [Unreleased]
 
@@ -12,11 +12,12 @@ Contributor rules for this file are in [AGENTS.md §6.6](AGENTS.md#66-changelog-
 
 - Vendored the pinned playfair and fdk-aac source trees in `third_party/` so every tagged source checkout contains the complete corresponding source for its binaries (§11).
 - Added monthly automated third-party update PRs with upstream tag/commit verification and a full CI run.
+- Included the generated Rust dependency copyright and license notices as `LICENSES\rust-dependencies.txt` in installer and portable packages, with CI checks that keep them synchronized with `Cargo.lock` (§15.4).
 
 ### Changed
 
 - Updated fdk-aac from v2.0.3 to v3.0.0.
-- The project is now open source under GPL-3.0, including license metadata and executable/installer copyright notices (§11).
+- The project is now open source under GPL-3.0-only, including license metadata and executable/installer copyright notices (§11).
 - Releases now attach only the Windows installer and portable ZIP; the custom source archive and `SHA256SUMS.txt` are no longer published (§15.1).
 - Release and development package filenames, portable/source archive top-level directories, and the main executable now use `IOS-screen-mirror` with `IOS` capitalized; internal identifiers and data locations are unchanged (§15.1).
 
