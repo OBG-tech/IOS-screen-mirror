@@ -30,7 +30,7 @@ BEGIN
       VALUE "FileVersion", ISM_VERSION_STR
       VALUE "ProductVersion", ISM_VERSION_STR
       VALUE "OriginalFilename", "IOS-screen-mirror.exe"
-      VALUE "LegalCopyright", "Private use only"
+      VALUE "LegalCopyright", "Copyright (C) 2026 OBG-tech"
     END
   END
   BLOCK "VarFileInfo"

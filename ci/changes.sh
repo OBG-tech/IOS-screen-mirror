@@ -6,9 +6,9 @@
 #   build    false when the tree has no Cargo workspace yet, or when every
 #            changed file is documentation; true otherwise (and whenever the
 #            diff cannot be computed, to stay on the safe side).
-#   package  true when packaging inputs changed: installer/, the packaging
-#            scripts, the exe resources and icons, the workspace version
-#            (Cargo.toml) or the license collection (ci-design §4.2). Pushes
+#   package  true when packaging inputs changed: installer/, vendored sources,
+#            the packaging scripts, the exe resources and icons, the workspace
+#            version (Cargo.toml) or the license collection (ci-design §4.2). Pushes
 #            to main package regardless (decided in ci.yml).
 #
 # Usage: ci/changes.sh <base-ref-or-sha>
@@ -56,7 +56,7 @@ printf '  %s\n' $files >&2
 # Documentation only: anything under docs/, any Markdown file, LICENSE files.
 if grep -qvE '^(docs/|LICENSES?(/|\.|$))|\.md$' <<<"$files"; then
     package=false
-    if grep -qE '^(installer/|ci/(package|install-test|nsis|smoke)\.ps1$|ci/third-party\.(sh|lock)$|scripts/fetch-third-party\.|crates/app/(res/|build\.rs$)|assets/|Cargo\.toml$|\.github/workflows/(_package|ci)\.yml$)' <<<"$files"; then
+    if grep -qE '^(installer/|third_party/|ci/(package|install-test|nsis|smoke)\.ps1$|ci/third-party\.(sh|lock)$|scripts/fetch-third-party\.|crates/app/(res/|build\.rs$)|assets/|Cargo\.toml$|\.github/workflows/(_package|ci)\.yml$)' <<<"$files"; then
         package=true
     fi
     emit true "$package"

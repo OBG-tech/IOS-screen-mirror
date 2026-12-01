@@ -24,6 +24,12 @@ fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let root = manifest.join("../../third_party/fdk-aac");
     println!("cargo:rerun-if-changed={}", root.display());
+    // fdk-aac v3 moved all C++ libraries below cpp/; v2 kept them at the root.
+    let source_root = if root.join("cpp/libAACdec/include/aacdecoder_lib.h").exists() {
+        root.join("cpp")
+    } else {
+        root.clone()
+    };
 
     let host = std::env::var("HOST").unwrap_or_default();
     let target = std::env::var("TARGET").unwrap_or_default();
@@ -37,7 +43,10 @@ fn main() {
         println!("cargo:rustc-cfg=ism_no_fdk");
         return;
     }
-    if !root.join("libAACdec/include/aacdecoder_lib.h").exists() {
+    if !source_root
+        .join("libAACdec/include/aacdecoder_lib.h")
+        .exists()
+    {
         println!("cargo:warning=fdk-aac: third_party/fdk-aac missing, run scripts/fetch-third-party; AAC decoding disabled");
         println!("cargo:rustc-cfg=ism_no_fdk");
         return;
@@ -46,8 +55,8 @@ fn main() {
     let mut b = cc::Build::new();
     b.cpp(true).warnings(false).static_crt(true).opt_level(2);
     for lib in DEC_LIBS {
-        b.include(root.join(lib).join("include"));
-        let src = root.join(lib).join("src");
+        b.include(source_root.join(lib).join("include"));
+        let src = source_root.join(lib).join("src");
         for e in std::fs::read_dir(&src).expect("fdk src dir") {
             let p = e.unwrap().path();
             // arch-specific files under src/arm, src/mips are #included by the generic ones

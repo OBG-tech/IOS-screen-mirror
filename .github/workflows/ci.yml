@@ -1,8 +1,7 @@
 # CI for pull requests and main (docs/ci-design.md §4).
 #
-# Pull requests are NOT built on every push. Run CI on a PR by adding the
-# label `run-ci` (the workflow removes it again, so add it again after new
-# pushes), or with "Run workflow" / `gh workflow run ci.yml --ref <branch>`.
+# Every PR open, reopen and new commit runs CI. "Run workflow" /
+# `gh workflow run ci.yml --ref <branch>` is also available for any branch.
 # Branch protection requires the `ci-ok` check, so the latest commit of a PR
 # must have passed CI before it can be merged. Pushes to main always run.
 
@@ -10,7 +9,6 @@ name: CI
 
 on:
   pull_request:
-    types: [labeled]
   push:
     branches: [main]
   workflow_dispatch:
@@ -19,9 +17,8 @@ permissions:
   contents: read
 
 concurrency:
-  # The label name is part of the group: adding an unrelated label must not
-  # cancel a running `run-ci` build.
-  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name || 'run' }}
+  # A new commit cancels the previous run for the same PR or branch.
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 env:
@@ -31,8 +28,6 @@ env:
 jobs:
   changes:
     name: changes
-    # Only the `run-ci` label starts CI on a pull request.
-    if: github.event_name != 'pull_request' || github.event.label.name == 'run-ci'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -44,19 +39,6 @@ jobs:
           fetch-depth: 0
       - id: changes
         run: bash ci/changes.sh "${{ github.event.pull_request.base.sha || github.event.before || 'origin/main' }}"
-
-  unlabel:
-    name: remove run-ci label
-    if: github.event_name == 'pull_request' && github.event.label.name == 'run-ci'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      issues: write
-      pull-requests: write
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api -X DELETE "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels/run-ci" || true
 
   lint:
     name: lint
@@ -154,12 +136,10 @@ jobs:
       pre-release: ci.${{ github.run_number }}
 
   ci-ok:
-    # The only required status check. For pull_request events other than the
-    # `run-ci` label the job gets a different name, so a skipped run can never
-    # stand in for a passing `ci-ok` on the PR's head commit.
-    name: ${{ (github.event_name != 'pull_request' || github.event.label.name == 'run-ci') && 'ci-ok' || 'ci-ok (not requested)' }}
+    # The only required status check on every PR and main run.
+    name: ci-ok
     needs: [changes, lint, test-host, windows, package]
-    if: always() && (github.event_name != 'pull_request' || github.event.label.name == 'run-ci')
+    if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -9,6 +9,7 @@ CI 脚本（CI-1 与 CI-2，设计见 [`docs/ci-design.md`](../docs/ci-design.md
 | `lib.sh` / `common.ps1` | 共用函数（日志、失败、原生组件检查、读取 workspace 版本） | 被其他脚本引用 |
 | `third-party.lock` | playfair / fdk-aac 的 tag 与 commit SHA | — |
 | `third-party.sh [--offline]` | 校验上游 tag 仍指向锁定的 commit，按需运行 `scripts/fetch-third-party.sh`，再校验 `third_party/*/VERSION` | 全部 |
+| `update-third-party.sh [--check]` | 检测 playfair / fdk-aac 最新稳定 tag，更新 vendored 源码、版本锁、获取脚本默认值和 CHANGELOG；`--check` 只检测不修改 | 每月更新 workflow、本地手动更新 |
 | `changes.sh <base>` | 判断是否需要编译：没有 `Cargo.toml` 或只改了文档（`docs/`、`*.md`、`LICENSE*`）时输出 `build=false` | CI `changes` job |
 | `lint.sh [--no-fmt]` | `cargo fmt --check` + `cargo clippy --workspace --all-targets -- -D warnings` | Linux（可移植代码）、Windows（全部代码，`--no-fmt`） |
 | `test.sh` | `cargo test --workspace`；先确认 FairPlay 与 fdk-aac **真的被编译了**，否则失败 | Linux、Windows |
@@ -82,14 +83,14 @@ pwsh ci/package.ps1 -Exe <交叉编译得到的 exe> -PreRelease local
 
 ## 触发方式
 
-- PR：加标签 `run-ci`（workflow 开始后自动移除，新推送后再加一次），或 Actions 页面「Run workflow」/ `gh workflow run ci.yml --ref <分支>`。
+- 第三方更新：`third-party-update.yml` 每月 1 日检测最新稳定 tag；有更新时创建独立分支和 PR，并显式触发该分支的完整 CI，不自动合并。也可在 Actions 页面手动运行。
+- PR：创建、重新打开和每次推送新提交时自动运行；同一 PR 的新运行会取消旧运行。也可通过 Actions 页面「Run workflow」/ `gh workflow run ci.yml --ref <分支>` 手动运行。
 - 推送到 `main`：自动运行。
 - 当前树没有 `Cargo.toml`（例如产品代码尚未合入 `main`）时，所有编译 job 自动跳过，`ci-ok` 通过。
 
 ## 仓库一次性设置（需要仓库管理员）
 
-1. 创建标签：`gh label create run-ci --description "Run CI on this PR" --color 0E8A16`
-2. `main` 分支保护：必需检查 `ci-ok`；**不**勾选「Require branches to be up to date before merging」。
+1. `main` 分支保护：必需检查 `ci-ok`；**不**勾选「Require branches to be up to date before merging」。
 
 ## 接入状态
 

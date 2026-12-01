@@ -5,7 +5,7 @@
 | 适用版本 | v0.0.1 起 |
 | 状态 | CI-1 已实现并在 runner 上通过；CI-2 已实现（`installer/`、`ci/package.ps1`、`ci/install-test.ps1`、`_package.yml`、`release.yml`），**尚未在 runner 上运行**。待确认项见本文 §11 |
 | 日期 | 2026-11-18 |
-| CI 平台 | GitHub Actions（仓库 `OBG-tech/IOS-screen-mirror`，私有） |
+| CI 平台 | GitHub Actions（仓库 `OBG-tech/IOS-screen-mirror`，公开，GPL-3.0） |
 | 关联文档 | [`v0.0.1-design.md`](v0.0.1-design.md)（下文 §n 均指该文档章节，本文自身章节写作「本文 §n」） |
 
 **修订记录**
@@ -20,6 +20,8 @@
 | 2026-11-20 | 区分发布包与开发包（§15.1.1）：`ci/package.ps1 -Release`、`_package.yml` 的 `release` 输入；开发包写安装日志，发布包不写，去掉临时调试代码；workspace 版本带预发布标识时也能打包；verify 检查 CHANGELOG 日期与对比链接；`release` job 重跑时更新已有草稿 |
 | 2026-11-21 | 发布文件增加源码包（`ci/source-archive.sh`，`release.yml` 的 `source` job，`package.ps1 -Source`）；所有发布文件以 `archive: false` 逐个上传为 artifact，不再套 zip；打包成功后删除中间 exe artifact（`cleanup` job） |
 | 2026-12-01 | Release 与 workflow 附件精简为安装包和便携版；移除 `source` job 及源码包、校验文件上传；重跑已有草稿时清理旧附件 |
+| 2026-12-01 | 项目改为 GPL-3.0 公开仓库；third_party 纳入 Git 并移除其缓存；新增每月依赖更新 PR 与显式 CI 触发 |
+| 2026-12-01 | §4.1：所有 PR 的创建、重新打开和新提交自动运行 CI，移除 `run-ci` 标签与 `unlabel` job |
 
 ---
 
@@ -27,10 +29,10 @@
 
 ### 1.1 目标
 
-1. **每个 PR 在合并前守住 Agents.md §5.3 的「完成定义」**（PR 上的 CI 手动触发，见本文 §4.1）：主机单元测试通过；MSVC 目标零警告；并且比本地多做一步——在真实 Windows 上把 exe **构建出来并跑起来**（冒烟测试）。
+1. **每个 PR 在合并前守住 Agents.md §5.3 的「完成定义」**（PR 创建与更新时自动触发，见本文 §4.1）：主机单元测试通过；MSVC 目标零警告；并且比本地多做一步——在真实 Windows 上把 exe **构建出来并跑起来**（冒烟测试）。
 2. **防止「看起来能编译、实际不能用」的产物**：构建脚本在缺少 C 工具链时会静默跳过 FairPlay / fdk-aac（`cfg(ism_no_fairplay)` / `cfg(ism_no_fdk)`）。CI 与发布构建必须强制编译原生代码，跳过即失败。
 3. **安装包可重复构建**：同一个 tag 只经由 CI 产出 §15.1 规定的两个发布文件，安装包与便携版都经过自动安装 / 升级 / 卸载测试。
-4. **成本可控**：私有仓库的 Windows runner 按 2 倍分钟数计费，能在 Linux 上做的检查不放到 Windows 上做。
+4. **成本可控**：能在 Linux 上做的检查不放到 Windows 上做，控制 runner 耗时与并发。
 
 ### 1.2 CI 能做与不能做的
 
@@ -104,21 +106,20 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 
 ### 4.1 触发与并发
 
-**PR 上的 CI 手动触发**，推送新提交不会自动运行；合并前必须在 PR 的最新提交上跑过一次并通过。
+**每个 PR 都自动运行 CI**：创建、重新打开和每次推送新提交分别触发 `opened`、`reopened`、`synchronize` 事件；合并前必须通过最新提交上的 `ci-ok`。
 
 | 触发方式 | 事件 | 用途 |
 | --- | --- | --- |
-| 给 PR 加标签 `run-ci` | `pull_request`，`types: [labeled]`，job 条件 `github.event.label.name == 'run-ci'` | **主要方式**。在 PR 页面点一下即可。workflow 第一个 job 立即移除该标签（需要 `pull-requests: write`），所以下次推送后再加一次标签就能再跑 |
-| Actions 页面「Run workflow」或 `gh workflow run ci.yml --ref <分支>` | `workflow_dispatch` | 备用；也用于没有 PR 的分支 |
+| 创建或重新打开 PR、向 PR 推送提交 | `pull_request`（默认 `opened` / `reopened` / `synchronize`） | **自动**。每次修改都在 PR 的合并结果上运行，旧任务由并发组取消 |
+| Actions 页面「Run workflow」或 `gh workflow run ci.yml --ref <分支>` | `workflow_dispatch` | 备用；也用于没有 PR 的分支和月度第三方更新 PR |
 | 推送到 `main` | `push` | **自动**。每次合并后跑一次：发现合并后才出现的冲突、构建 `package`、刷新 `main` 上的缓存（本文 §9.1） |
 
-- **合并门禁**：分支保护把 `ci-ok` 设为必需检查。检查结果挂在提交 SHA 上，PR 推送新提交后新的 head 没有 `ci-ok`，PR 显示「Expected — waiting for status」，必须再触发一次才能合并。这保证「最后合并的就是测过的」，同时不为中间的每次推送付费。
-- 标签触发时 checkout 的是 GitHub 生成的合并提交（PR 分支合并到当前 `main` 的结果），`workflow_dispatch` checkout 的是分支本身；合并前应以标签方式触发。
+- **合并门禁**：分支保护把 `ci-ok` 设为必需检查。检查结果挂在提交 SHA 上，PR 推送新提交后自动产生新的检查，保证最后合并的就是测过的提交。
+- `pull_request` checkout 的是 GitHub 生成的合并提交（PR 分支合并到当前 `main` 的结果），`workflow_dispatch` checkout 的是分支本身；第三方更新 workflow 因 `GITHUB_TOKEN` 创建的事件不会启动新 workflow，仍显式调用 `workflow_dispatch`。
 - 分支保护**不**开启「Require branches to be up to date before merging」：否则 `main` 每前进一次，所有待合并 PR 都要重跑；合并后的问题由 `main` 上的自动运行兜底。
 - 开发过程中的快速反馈靠本地运行 `ci/` 中的脚本（本文 §2）。
-- 并发组：`ci-${{ github.event.pull_request.number || github.ref }}`，同一 PR 再次触发时取消正在运行的旧任务；`main` 上的运行不取消。
-- **其他标签不会冒充通过**：给 PR 加任意标签都会触发 `labeled` 事件。被条件跳过的 job 在 GitHub 上视为通过，因此对非 `run-ci` 标签的事件，门禁 job 改用名称 `ci-ok (not requested)`（job `name` 使用表达式），不会在 head 提交上产生名为 `ci-ok` 的检查。并发组也带上标签名，加其他标签不会取消正在运行的 `run-ci` 构建。
-- 默认权限 `contents: read`，只有移除标签的 `unlabel` job 有 `issues: write`、`pull-requests: write`。所有第三方 action 用 **commit SHA** 钉住（Dependabot 负责升级）。
+- 并发组：`ci-${{ github.event.pull_request.number || github.ref }}`，同一 PR 的新提交取消正在运行的旧任务；`main` 上的运行不取消。
+- 默认权限 `contents: read`，没有移除标签所需的写权限。所有第三方 action 用 **commit SHA** 钉住（Dependabot 负责升级）。
 
 ### 4.2 Job 一览
 
@@ -136,14 +137,13 @@ rust-toolchain.toml   钉住 Rust 版本（本文 §11 Q3）
 | Job | Runner | 内容 | 预计耗时（有缓存） |
 | --- | --- | --- | --- |
 | `changes` | ubuntu | `ci/changes.sh`：树中没有 `Cargo.toml`（产品代码尚未合入 `main`）或只改了文档时输出 `build=false`；CI-2 起再判断是否改了打包相关路径 | < 30 s |
-| `unlabel` | ubuntu | 标签触发时移除 `run-ci` 标签 | < 30 s |
 | `lint` | ubuntu | `ci/lint.sh`：`cargo fmt --all --check`；`cargo clippy --workspace --all-targets -- -D warnings`（Linux 上只覆盖可移植代码；不编译原生 C 代码） | 2 min |
 | `test-host` | ubuntu | 获取 third_party → `cargo test --workspace --locked`。Linux 上 gcc 可以编译 playfair 与 fdk-aac，**原生代码在这里被真正测试**（AAC-ELD 解码、FairPlay 测试向量）；同时守住「可移植 crate 不得引入 Windows API」的规则（Agents.md §6.1）。`ci/test.sh` 确认原生组件被编译（本文 §3 C1）；随后 `ci/msrv.sh` | 4 min |
 | `windows` | windows-2022 | 见本文 §4.3 | 8–10 min |
 | `package`（CI-2） | windows-2022 | `push` 到 `main` 时总是运行；PR 上仅当 `ci/changes.sh` 输出 `package=true` 时运行（改动涉及 `installer/`、`ci/package.ps1` / `install-test.ps1` / `nsis.ps1` / `smoke.ps1`、third_party 获取与许可证、`crates/app/res/`、`crates/app/build.rs`、`assets/`、`Cargo.toml`（workspace 版本）、`ci.yml` / `_package.yml`）；调用 `_package.yml`（本文 §6、§7） | 6 min |
 | `ci-ok` | ubuntu | `needs` 上述全部，`if: always()`，任一 job 失败或被取消则失败；因 `build=false` 跳过视为通过 | < 10 s |
 
-- **只改文档**（`docs/**`、任意 `*.md`、`LICENSE*`）时，编译类 job（含 `lint`）全部跳过，`ci-ok` 仍会报告结果，因此分支保护只需要把 `ci-ok` 设为必需检查。只改文档的 PR 同样需要手动触发一次（耗时 ~3 分钟）。
+- **只改文档**（`docs/**`、任意 `*.md`、`LICENSE*`）时，编译类 job（含 `lint`）全部跳过，`ci-ok` 仍会报告结果，因此分支保护只需要把 `ci-ok` 设为必需检查。只改文档的 PR 同样自动触发（耗时 ~3 分钟）。
 - **不跑 macOS job**：macOS runner 按 10 倍分钟数计费，而交叉编译（`cargo xwin`）是开发者本地的工作方式，Windows job 已覆盖 MSVC 目标。
 - **MSRV**：`ci/msrv.sh` 以 `Cargo.toml` 中的 `rust-version` 跑一次 `cargo check --workspace`（只 check、不 test，跳过原生 C 编译），保证声明真实。**实测**（2026-11-19）：`Cargo.lock` 中的 `idna_adapter`、`icu_*` 2.4 需要 Rust **1.88**，1.80 无法构建，`rust-version` 已改为 `1.88`（本文 §11 Q3）。 2026-11-20：aes 0.9 需要 Rust **1.89**，`rust-version` 随之改为 `1.89`。 eframe 0.37 需要 Rust **1.95**，`rust-version` 随之改为 `1.95`。
 
@@ -303,7 +303,7 @@ verify ─► build (windows-2022) ─► package + install-test (_package.yml) 
 
 两个发布文件同时作为同名 artifact 保留 30 天（dry run 的产物也在这里）。
 
-草稿由维护者在完成人工测试矩阵（§14）后手动点「Publish」。仓库为私有，Release 也只对有权限的人可见，符合 §11 的「私用 / 不对外分发」定位。
+草稿由维护者在完成人工测试矩阵（§14）后手动点「Publish」。仓库以 GPL-3.0 公开，Release 安装包和便携版对应的完整源码由同一 tag 的公开仓库提供。
 
 ### 8.3 预留：代码签名
 
@@ -318,18 +318,19 @@ verify ─► build (windows-2022) ─► package + install-test (_package.yml) 
 | 缓存 | 键 | 说明 |
 | --- | --- | --- |
 | Rust 构建 | `Swatinem/rust-cache`，按 job 名 + 工具链 + `Cargo.lock` | 只在 `main` 上保存，PR 只读取，避免缓存被各 PR 挤占（每个仓库 10 GB 上限） |
-| third_party | `runner.os` + `hashFiles('ci/third-party.lock', 'scripts/fetch-third-party.sh')` | 来源 tag 与 commit 钉在 lock 文件中；缓存命中后 `ci/third-party.sh` 仍会校验版本 |
 | NSIS + UAC 插件 | `hashFiles('installer/plugins.lock')` + NSIS 版本 | — |
+
+third_party 已纳入 Git，不再使用 Actions 缓存；每次 checkout 都包含锁文件对应版本的源码，`ci/third-party.sh` 再校验上游 tag 与 commit。
 
 ### 9.2 安全
 
-- 默认 `permissions: contents: read`；只有 `release` job 有 `contents: write`，只有 `release.yml` 的 `cleanup` job 有 `actions: write`（删除本次运行的中间 artifact）。
+- 默认 `permissions: contents: read`；写权限按 job 单独授予。`release` job 有 `contents: write`，`cleanup` job 有 `actions: write`；月度 `third-party-update` job 仅在创建分支、PR 和显式启动 CI 时具有 `contents: write`、`pull-requests: write`、`actions: write`，不自动合并。
 - 第三方 action 一律钉 commit SHA；Dependabot 每周对 `github-actions` 与 `cargo` 发 PR。
 - 所有下载（third_party、NSIS、UAC 插件）都校验 commit SHA 或文件 SHA-256。
-- 仓库私有，不接受 fork PR；不使用 `pull_request_target`。
+- 公开仓库接受 fork PR，所有 PR 自动运行只读 CI，不使用 `pull_request_target`；第三方更新 PR 由更新 workflow 显式触发 `workflow_dispatch`，规避 `GITHUB_TOKEN` 事件不启动新 workflow 的限制。
 - 冒烟测试生成的 `identity.toml` 在临时目录中、随 runner 销毁，失败时上传的日志 artifact **不包含** `identity.toml`。
 
-### 9.3 分钟数估算（私有仓库，Windows 计 2 倍）
+### 9.3 Runner 耗时估算
 
 **本地实测基线**（2026-11-18，Apple M4，`-j2` 模拟 2 核 runner，全新 target 目录，third_party 已就绪）：
 
@@ -341,7 +342,7 @@ verify ─► build (windows-2022) ─► package + install-test (_package.yml) 
 | `cargo check --workspace --all-targets --target x86_64-pc-windows-msvc`（交叉，不含 C） | 43 s | — |
 | 再跑 MSVC clippy（复用 check） | 4 s | — |
 
-**换算到 GitHub 托管 runner**：私有仓库的标准 runner 为 2 vCPU，单核性能按 M4 的 1/3 估计；Windows 再乘 1.5（Defender 实时扫描、NTFS 小文件、MSVC 编译 fdk-aac 较慢）。release 构建（thin LTO + `codegen-units = 1`）按同等 debug 构建的 2 倍估计。另加检出、安装工具链、恢复缓存的固定开销（Linux ~1 min，Windows ~2 min）。每个 job 单独计时、向上取整到分钟。
+**换算到 GitHub 托管 runner**：标准 runner 为 2 vCPU，单核性能按 M4 的 1/3 估计；Windows 再乘 1.5（Defender 实时扫描、NTFS 小文件、MSVC 编译 fdk-aac 较慢）。release 构建（thin LTO + `codegen-units = 1`）按同等 debug 构建的 2 倍估计。另加检出、安装工具链、恢复缓存的固定开销（Linux ~1 min，Windows ~2 min）。每个 job 单独计时、向上取整到分钟。
 
 | Job | 冷（缓存未命中） | 热（缓存命中，只改业务代码） |
 | --- | --- | --- |
@@ -355,20 +356,20 @@ verify ─► build (windows-2022) ─► package + install-test (_package.yml) 
 | 一次发布（release 不使用构建缓存） | ~60 | — |
 
 - 缓存只在 `main` 上保存，因此改了 `Cargo.lock` 的 PR、以及 `main` 缓存过期（7 天未访问）后的第一次运行是冷构建；其余绝大多数运行是热构建。
-- **PR 手动触发后，分钟数与推送次数无关**，只与「触发次数」和「合并次数」有关：
+- **PR 自动触发后，分钟数与推送次数和合并次数有关**：
 
 | 来源 | 每次计费分钟 | 次数 / 月（示例） | 小计 |
 | --- | --- | --- | --- |
-| PR 手动触发（平均每个 PR 触发 1.5 次） | ~25 | 30 个 PR × 1.5 = 45 | ~1,125 |
+| PR 自动触发（平均每个 PR 运行 1.5 次） | ~25 | 30 个 PR × 1.5 = 45 | ~1,125 |
 | 合并后 `main` 自动运行（含 `package` 打包 + 安装测试） | ~37 | 30 | ~1,110 |
 | 发布 | ~60 | 1 | ~60 |
 | **合计** | | | **~2,300** |
 
-  对比每次推送都自动跑（每月 100 次推送 × 25 + `main` 推送）约 3,600 分钟，节省约 35%。剩余的大头是 `main` 上的运行。`main` 上每次合并都打包并跑安装测试（本文 §11 Q8），保证 `main` 的任意提交都有经过测试的安装包。
+  PR 每次推送都自动运行会增加 runner 使用量，因此同一 PR 的旧运行会被新提交取消；只改文档时跳过编译 job。`main` 上每次合并都打包并跑安装测试（本文 §11 Q8），保证 `main` 的任意提交都有经过测试的安装包。
 
-**降本选项**（第 1 项已在设计中）：
+**降本选项**：
 
-1. PR 上的 CI 手动触发；只改文档时跳过编译 job；同一 PR 再次触发时取消旧运行。
+1. 只改文档时跳过编译 job；同一 PR 再次触发时取消旧运行。
 2. 改用自托管 Windows runner（不消耗托管分钟数，但需要维护机器，且自托管 runner 的计费政策可能变化，接入前需确认）。
 
 > **已否决**：PR 冒烟改用不开 LTO 的 `ci-release` profile（可省约 6 分钟 / 次运行）。原因：冒烟测试必须针对与发布完全相同的构建配置（thin LTO + `codegen-units = 1`），LTO 引入的问题要在 PR 阶段就暴露（本文 §11 Q6）。
@@ -407,5 +408,5 @@ CI-3 中「喂入录制码流」需要先把真机抓包得到的码流存档（
 | Q4 | 安装包 `Publisher`（§15.6） | **已确认**：`OBG-tech` |
 | Q5 | Release 是否需要人工点「Publish」 | 默认需要：CI 只创建草稿 |
 | Q6 | PR 冒烟是否用不开 LTO 的 profile 省分钟数 | **已确认**：不用，PR 与发布使用同一 release profile（完整 thin LTO） |
-| Q7 | PR 上的 CI 是否每次推送都自动运行 | **已确认**：不自动。用 `run-ci` 标签或 `workflow_dispatch` 手动触发；`ci-ok` 为必需检查，合并前必须在最新提交上通过；`main` 推送仍自动运行（本文 §4.1） |
+| Q7 | PR 上的 CI 是否每次推送都自动运行 | **已确认**：自动。创建、重新打开和每次推送新提交都运行；`ci-ok` 为必需检查，合并前必须在最新提交上通过；`main` 推送仍自动运行（本文 §4.1） |
 | Q8 | `main` 推送是否每次都打包 + 安装测试 | **已确认**：每次都做（约 360 分钟 / 月），不按路径过滤 |

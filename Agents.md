@@ -17,7 +17,7 @@ ios-screen-mirror is an **AirPlay screen-mirroring receiver for Windows**. An iP
 | Language | Rust (stable, edition 2021) plus vendored C/C++ (playfair, fdk-aac) |
 | UI languages | Simplified Chinese (zh-CN), English (en-US) |
 | Executable | `IOS-screen-mirror.exe` |
-| Distribution | Private / closed source for now (see §11 licensing) |
+| Distribution | Open source under GPL-3.0 (see §11 licensing) |
 
 ### 1.1 Core goals (in priority order)
 
@@ -139,7 +139,7 @@ crates/
 installer/        NSIS script, zh-CN / en-US strings, plugins.lock (pinned NSIS + UAC plug-in)
 scripts/          fetch-third-party.{sh,ps1}
 docs/             design documents
-third_party/      fetched C sources (git-ignored)
+third_party/      vendored C sources, pinned in ci/third-party.lock and updated monthly
 ```
 
 Internal dependency graph (keep it acyclic and pointing downward):
@@ -178,7 +178,7 @@ airplay, aac-eld, win-platform, i18n: no internal dependencies
 ### 5.1 Prerequisites
 
 - Rust stable with the `x86_64-pc-windows-msvc` target.
-- Third-party sources: run `scripts/fetch-third-party.sh` (macOS/Linux) or `scripts\fetch-third-party.ps1` (Windows). Pinned to UxPlay `v1.73.7` and fdk-aac `v2.0.3`.
+- Third-party sources are vendored in `third_party/`; tags and commits are pinned in `ci/third-party.lock`. Use `scripts/fetch-third-party.sh` (macOS/Linux) or `scripts\fetch-third-party.ps1` (Windows) only to refresh them.
 - Native Windows build: Visual Studio Build Tools (MSVC + Windows SDK).
 - Cross-compiling from macOS/Linux (verified on macOS arm64): Homebrew LLVM on `PATH` (`clang-cl`, `llvm-lib`, `llvm-rc`) and `cargo-xwin`; linking uses the bundled rust-lld. `LNK4099` warnings about missing libcmt pdbs are harmless.
 
@@ -245,7 +245,7 @@ pwsh ci/package.ps1 -Exe target/release/IOS-screen-mirror.exe   # development pa
 - Use Conventional Commit messages (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`).
 - In PR descriptions, list what was verified on real Windows hardware and what was only compiled.
 - **Merge PRs with *Squash and merge*** so each PR lands on `main` as a single commit. Do not use merge commits or *Rebase and merge*. The squashed commit title must be a Conventional Commit message (usually the PR title) followed by the PR number, e.g. `feat: add PIN lockout (#12)`.
-- Never commit `third_party/` or `target/`.
+- Commit vendored `third_party/` updates together with `ci/third-party.lock`, fetch-script defaults and a changelog entry. Never commit `target/`.
 
 ### 6.6 Changelog and versioning
 
@@ -314,13 +314,13 @@ The v0.0.1 milestones are M0–M9 (§13). The code covers M0–M7 at compile lev
 7. **Real tray and application icons**, replacing the system placeholders (§8.1).
 8. **Performance measurement** against §3 with PresentMon / WPR, then optimisation (M8).
 9. **Installer and release (M9, §15)**: the NSIS installer, portable zip, `SHA256SUMS.txt`, install tests and the draft-release workflow exist (`installer/`, `ci/package.ps1`, `ci/install-test.ps1`, `.github/workflows/release.yml`). Remaining: run the install tests on a runner and fix what they find, then the manual installer matrix of §14 (interactive UI, UAC with another admin account, multi-user, 3010, ARM64, Windows 10 1809).
-10. **CI**: CI-1 (lint, host tests, Windows build + PE check + smoke test) is in `.github/workflows/ci.yml` and `ci/` (see `docs/ci-design.md`, `ci/README.md`); it passes on GitHub's Linux and Windows runners, but Windows-only code has still not been tested on real hardware. PR CI is manual: add the `run-ci` label. CI-2 (packaging, install tests, `release.yml` drafting a GitHub release from a `v*` tag) is implemented but has not run on a runner yet; rehearse with `gh workflow run release.yml --ref <branch>` (dry run).
+10. **CI**: CI-1 (lint, host tests, Windows build + PE check + smoke test) is in `.github/workflows/ci.yml` and `ci/` (see `docs/ci-design.md`, `ci/README.md`); it passes on GitHub's Linux and Windows runners, but Windows-only code has still not been tested on real hardware. PR CI runs automatically on every open, reopen and new commit. CI-2 (packaging, install tests, `release.yml` drafting a GitHub release from a `v*` tag) is implemented but has not run on a runner yet; rehearse with `gh workflow run release.yml --ref <branch>` (dry run).
 
 ---
 
 ## 10. Licensing notes
 
-- playfair (FairPlay) is **GPL-3.0**. While the project is private this is fine. Public distribution requires either open-sourcing the whole project under GPL-3.0 or replacing that component.
-- fdk-aac uses the Fraunhofer FDK AAC license. Review its terms and patent implications before any distribution.
+- The project is open source under **GPL-3.0-only**; playfair (FairPlay) is **GPL-3.0**. Keep the complete corresponding source, including `third_party/`, available with every binary release.
+- fdk-aac uses the Fraunhofer FDK AAC license. It grants no patent license; review patent implications before distribution.
 - Ship both license texts in `LICENSES\` with any build (§15.4).
 - "AirPlay", "iPhone" and "iPad" are Apple trademarks. Use them only to describe compatibility, and never use Apple logos.
