@@ -64,6 +64,7 @@ The tray context menu can disconnect a session, switch audio output, toggle alwa
 
 ### Can't Find the Device or Connect?
 
+- **It worked before but is no longer discoverable**: right-click the tray icon and select **Refresh discovery** (also available on the settings **General** page). This withdraws and re-advertises the AirPlay services with the same name without disconnecting the current session.
 - **The current network is Public**: Windows only allows connections on Private networks by default. Change the current Wi-Fi network to **Private** in Windows settings, or select **Use on Public network anyway** in the application settings.
 - **Firewall rules are missing**: the tray icon shows a red error. Allow access as described in step 2 above.
 - **Multiple network adapters** (VPN, Hyper-V, WSL, or VMware virtual adapters): select the adapter actually connected to your Wi-Fi or wired network on the settings **General** page.

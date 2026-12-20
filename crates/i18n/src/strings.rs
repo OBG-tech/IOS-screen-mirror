@@ -28,6 +28,9 @@ strings! {
     TrayAudioOutput { zh: "音频输出", en: "Audio output" }
     TrayFollowSystem { zh: "跟随系统默认", en: "System default" }
     TrayAlwaysOnTop { zh: "窗口置顶", en: "Always on top" }
+    RefreshDiscovery { zh: "刷新设备发现", en: "Refresh discovery" }
+    RefreshingDiscovery { zh: "正在刷新设备发现…", en: "Refreshing discovery…" }
+    DiscoveryRefreshed { zh: "已重新发布「{0}」，请在屏幕镜像中查找。", en: "Re-advertised \"{0}\". Look for it in Screen Mirroring." }
     TraySettings { zh: "设置…", en: "Settings…" }
     TrayAutostart { zh: "开机自启", en: "Start with Windows" }
     TrayExit { zh: "退出", en: "Exit" }

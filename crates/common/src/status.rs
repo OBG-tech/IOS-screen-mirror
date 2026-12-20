@@ -116,6 +116,8 @@ pub struct Status {
     pub install_kind: InstallKind,
     /// Name actually advertised (after conflict renaming).
     pub advertised_name: String,
+    #[serde(default)]
+    pub refreshing_discovery: bool,
     pub ports: Ports,
     pub firewall_ok: bool,
     pub network: NetworkCategory,

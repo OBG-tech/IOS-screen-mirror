@@ -8,6 +8,14 @@ Contributor rules for this file are in [Agents.md §6.6](Agents.md#66-changelog-
 
 ## [Unreleased]
 
+### Added
+
+- Added **Refresh discovery** to the tray menu and General settings. It withdraws and re-advertises the AirPlay services with the same name, waits for both registration results, and keeps the current mirroring session (§4.1, §8.1).
+
+### Changed
+
+- A full exit now closes the settings child process and withdraws AirPlay registrations. An immediate relaunch waits briefly for the old main process to finish before binding sockets and advertising again (§4.1, §8.2, §10).
+
 ## [0.0.2] - 2026-12-01
 
 ### Added

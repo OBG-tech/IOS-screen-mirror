@@ -39,6 +39,7 @@ pub enum Request {
     ListAudioDevices,
     ListGpus,
     GetStatus,
+    RefreshDiscovery,
     TrustedDevices,
     RemoveTrustedDevice {
         pairing_id: String,
@@ -145,6 +146,12 @@ mod tests {
         assert_eq!(
             read_message::<_, Request>(&mut r).unwrap(),
             Request::GetStatus
+        );
+        let mut buf = Vec::new();
+        write_message(&mut buf, &Request::RefreshDiscovery).unwrap();
+        assert_eq!(
+            read_message::<_, Request>(&mut &buf[..]).unwrap(),
+            Request::RefreshDiscovery
         );
     }
 

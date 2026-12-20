@@ -296,6 +296,20 @@ impl SettingsApp {
                 ui.checkbox(&mut self.config.autostart, "");
                 ui.end_row();
             });
+        ui.separator();
+        let pending = self.status.as_ref().is_some_and(|s| s.refreshing_discovery);
+        let label = if pending {
+            Key::RefreshingDiscovery
+        } else {
+            Key::RefreshDiscovery
+        };
+        if ui
+            .add_enabled(!pending, egui::Button::new(l.tr(label)))
+            .clicked()
+        {
+            self.error = None;
+            self.call(Request::RefreshDiscovery);
+        }
     }
 
     fn ui_security(&mut self, ui: &mut egui::Ui, l: Lang) {
