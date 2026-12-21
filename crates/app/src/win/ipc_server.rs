@@ -22,6 +22,7 @@ const REPLY_TIMEOUT: Duration = Duration::from_secs(300);
 #[derive(Default)]
 struct Subscribers {
     list: Mutex<Vec<File>>,
+    write: Mutex<()>,
 }
 
 pub struct IpcServer {
@@ -67,6 +68,10 @@ impl IpcServer {
 
     /// Push a status update to every subscriber; drops dead connections.
     pub fn push_status(&self, status: &Status) {
+        if self.stopping.load(Ordering::Acquire) {
+            return;
+        }
+        let _write = self.subs.write.lock();
         let msg = Response::StatusChanged {
             status: status.clone(),
         };
@@ -77,9 +82,12 @@ impl IpcServer {
     }
 
     pub fn stop(&self) {
-        self.stopping.store(true, Ordering::Release);
+        if self.stopping.swap(true, Ordering::AcqRel) {
+            return;
+        }
         // Unblock the accept loop.
         let _ = win_platform::pipe::connect(&self.name);
+        let _write = self.subs.write.lock();
         self.subs.list.lock().clear();
     }
 }

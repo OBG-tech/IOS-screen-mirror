@@ -16,6 +16,7 @@
     S7   list_audio_devices          -> audio_devices (empty on runners: "no device" path, §6.3)
     S8   get_status                  -> control port in 7000-7199 (session ports are 0 while idle)
     S9   GET /info over 127.0.0.1 and ::1 -> 200 + binary plist with the identity's pi
+    S15  refresh_discovery           -> ok, same name and port, withdrawal logged
     S12  idle sample (warning only, ci-design §11 Q2): CPU time, working set
     S11  second launch               -> exits within 10 s, first instance keeps running
     S13  IPC shutdown                -> process exits 0 within 5 s
@@ -244,6 +245,26 @@ try {
     if (-not $pi) { FailStep 'S9' 'identity' "no pi in $DataLocal\identity.toml" }
     Test-Info 'S9' $status.ports.control $pi
 
+    $oldSettings = @(Get-CimInstance Win32_Process -Filter "Name = 'IOS-screen-mirror.exe'" | Where-Object { $_.CommandLine -like '*--settings*' } | Select-Object -ExpandProperty ProcessId)
+    $r = Invoke-Ipc $pipe @{ type = 'refresh_discovery' }
+    Expect-Reply $r 'ok' 'S15' 'refresh discovery'
+    $log = Join-Path $DataLocal 'logs/main.log'
+    $deadline = [DateTime]::UtcNow.AddSeconds(8)
+    do {
+        $freshStatus = Invoke-Ipc $pipe @{ type = 'get_status' }
+        if ($freshStatus.type -ne 'status') { FailStep 'S15' 'refresh discovery' 'status request failed' }
+        if (-not $freshStatus.status.refreshing_discovery) { break }
+        Start-Sleep -Milliseconds 100
+    } while ([DateTime]::UtcNow -lt $deadline)
+    if ($freshStatus.status.refreshing_discovery) { FailStep 'S15' 'refresh discovery' 'still refreshing after 8 s' }
+    $fresh = Get-Status $pipe 'A refresh'
+    if ($fresh.advertised_name -ne $status.advertised_name -or $fresh.ports.control -ne $status.ports.control) {
+        FailStep 'S15' 'refresh discovery' 'device name or port changed'
+    }
+    $withdrawn = @(Select-String -Path $log -Pattern 'mDNS service withdrawn' -ErrorAction SilentlyContinue).Count
+    if ($withdrawn -lt 1) { FailStep 'S15' 'refresh discovery' 'no withdrawal completion in main.log' }
+    Pass 'S15' 'refresh discovery' "same name and control port; $withdrawn withdrawal(s) logged"
+
     # S12 idle sample, before anything else wakes the process.
     $script:App.Refresh()
     $cpu0 = $script:App.TotalProcessorTime
@@ -261,7 +282,15 @@ try {
     Pass 'S11' 'second launch' "second process exited with $($second.ExitCode); first instance alive"
 
     Stop-Main $pipe 'A'
-    Stop-All   # a settings child opened by S11 may outlive the main process
+    Start-Sleep -Milliseconds 300
+    $orphans = @(Get-CimInstance Win32_Process -Filter "Name = 'IOS-screen-mirror.exe'" | Where-Object {
+        ($_.ExecutablePath -eq $Exe -and $_.CommandLine -like '*--settings*') -or $oldSettings -contains $_.ProcessId
+    })
+    if ($orphans.Count) { FailStep 'S13' 'settings child exit' "leftover child process(es): $($orphans.ProcessId -join ', ')" }
+    Pass 'S13' 'settings child exit' 'settings process exited with main'
+    $lastGeneration = @(Select-String -Path $log -Pattern 'mDNS registration requested' | Select-Object -Last 1).Line
+    if ($lastGeneration -notmatch 'manual=true') { FailStep 'S15' 'refresh discovery' 'last registration was not manual' }
+    Stop-All
 
     # Phase B: control port 7000 taken --------------------------------------
     $blocker = [Net.Sockets.TcpListener]::new([Net.IPAddress]::IPv6Any, 7000)

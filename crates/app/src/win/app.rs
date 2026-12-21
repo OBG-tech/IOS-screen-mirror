@@ -32,6 +32,7 @@ use std::cell::RefCell;
 use std::process::{Child, Command};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 use win_media::audio_out::AudioStatus;
 use win_platform::firewall::FirewallWatcher;
 use win_platform::netlist::{self, Category, NetworkWatcher};
@@ -107,7 +108,8 @@ pub fn run(show_settings: bool) -> i32 {
     crash::install(paths.crash());
     tracing::info!(version = VERSION, "starting");
 
-    let _instance = match instance::acquire(INSTANCE_NAME) {
+    let old_window = unsafe { FindWindowW(MAIN_CLASS, None).is_ok() };
+    let _instance = match instance::acquire(INSTANCE_NAME, old_window) {
         Ok(Some(g)) => g,
         Ok(None) => {
             // Second launch: ask the running instance to open its settings.
@@ -346,7 +348,7 @@ impl App {
             }
         };
 
-        let mdns = receiver.as_ref().map(|r| {
+        let mdns = receiver.as_ref().and_then(|r| {
             Mdns::new(
                 MdnsParams {
                     identity: identity.clone(),
@@ -357,6 +359,8 @@ impl App {
                 },
                 events.clone(),
             )
+            .map_err(|e| tracing::error!(error = %e, "mDNS worker failed to start"))
+            .ok()
         });
 
         let ipc = match win_platform::pipe::current_user_sid()
@@ -422,7 +426,16 @@ impl App {
         if let Some(ipc) = self.ipc.take() {
             ipc.stop();
         }
-        self.mdns = None;
+        // Closing both settings connections makes the child exit. Wait only for
+        // the exact child we spawned, without using a global name-based kill.
+        if let Some(child) = self.settings.take() {
+            if let Err(e) = shell::finish_child(child, Duration::from_secs(3)) {
+                tracing::warn!(error = %e, "settings child cleanup failed");
+            }
+        }
+        if let Some(m) = self.mdns.take() {
+            m.stop();
+        }
         if let Some(r) = self.receiver.take() {
             r.stop();
         }
@@ -510,11 +523,20 @@ impl App {
             }
             UiEvent::Mdns(r) => {
                 let Some(m) = self.mdns.as_mut() else { return };
-                if let MdnsOutcome::Renamed(n) = m.on_result(&r) {
-                    if let Some(rcv) = &self.receiver {
-                        rcv.update_config(|c| c.name = n.clone());
+                let was_refreshing = m.refreshing();
+                match m.on_result(r) {
+                    MdnsOutcome::Renamed(n) => {
+                        if let Some(rcv) = &self.receiver {
+                            rcv.update_config(|c| c.name = n.clone());
+                        }
+                        self.notify(&self.lang.fmt(Key::NotifyNameConflict, &[&n]), true);
                     }
-                    self.notify(&self.lang.fmt(Key::NotifyNameConflict, &[&n]), true);
+                    MdnsOutcome::Registered if was_refreshing => {
+                        let name = m.advertised_name().to_owned();
+                        self.notify(&self.lang.fmt(Key::DiscoveryRefreshed, &[&name]), false);
+                    }
+                    MdnsOutcome::Failed => self.notify(self.lang.tr(Key::ErrMdns), true),
+                    _ => {}
                 }
             }
             UiEvent::NetworkChanged => {
@@ -612,6 +634,7 @@ impl App {
             audio_devices: &self.audio_devices,
             topmost: cfg.always_on_top,
             autostart: cfg.autostart,
+            refreshing_discovery: self.mdns.as_ref().is_some_and(Mdns::refreshing),
         };
         let Some(c) = self.tray.menu(&model) else {
             return;
@@ -622,6 +645,7 @@ impl App {
             cmd::TOPMOST => new.always_on_top = !cfg.always_on_top,
             cmd::SETTINGS => self.open_settings(),
             cmd::AUTOSTART => new.autostart = !cfg.autostart,
+            cmd::REFRESH_DISCOVERY => self.refresh_discovery(),
             cmd::EXIT => unsafe { PostQuitMessage(0) },
             cmd::AUDIO_FOLLOW => new.audio_output = AudioOutput::FollowSystem,
             c if c >= cmd::AUDIO_DEVICE_BASE => {
@@ -724,6 +748,7 @@ impl App {
             version: VERSION.into(),
             install_kind: self.install_kind,
             advertised_name: self.advertised_name(),
+            refreshing_discovery: self.mdns.as_ref().is_some_and(Mdns::refreshing),
             ports,
             firewall_ok: self.firewall_ok,
             network: self.network,
@@ -854,6 +879,15 @@ impl App {
         }
     }
 
+    fn refresh_discovery(&mut self) {
+        if let Some(m) = self.mdns.as_mut() {
+            m.refresh();
+        } else {
+            tracing::error!("cannot refresh discovery: receiver or mDNS is unavailable");
+            self.notify(self.lang.tr(Key::ErrMdns), true);
+        }
+    }
+
     fn readvertise(&mut self) {
         let cfg = self.config();
         let (Some(m), Some(r)) = (self.mdns.as_mut(), self.receiver.as_ref()) else {
@@ -977,6 +1011,10 @@ impl App {
             Request::GetStatus => Response::Status {
                 status: self.status(),
             },
+            Request::RefreshDiscovery => {
+                self.refresh_discovery();
+                Response::Ok
+            }
             Request::TrustedDevices => Response::TrustedDevices {
                 devices: self.store.lock().trusted.devices.clone(),
             },
@@ -988,9 +1026,10 @@ impl App {
             Request::AllowPublicNetwork { allow } => return self.allow_public(allow, Some(reply)),
             Request::Cleanup { purge } => return self.cleanup(purge, reply),
             Request::Shutdown => {
-                let _ = reply.send(Response::Ok);
-                unsafe { PostQuitMessage(0) };
-                return;
+                // The main thread replies before tearing down the server.
+                let events = self.events.clone();
+                std::thread::spawn(move || events.send(UiEvent::Shutdown));
+                Response::Ok
             }
         };
         let _ = reply.send(resp);

@@ -30,6 +30,7 @@ pub mod cmd {
     pub const SETTINGS: u32 = 3;
     pub const AUTOSTART: u32 = 4;
     pub const EXIT: u32 = 5;
+    pub const REFRESH_DISCOVERY: u32 = 6;
     pub const AUDIO_FOLLOW: u32 = 10;
     /// AUDIO_DEVICE_BASE + index into the device list.
     pub const AUDIO_DEVICE_BASE: u32 = 100;
@@ -45,6 +46,7 @@ pub struct MenuModel<'a> {
     pub audio_devices: &'a [AudioDeviceInfo],
     pub topmost: bool,
     pub autostart: bool,
+    pub refreshing_discovery: bool,
 }
 
 impl Tray {
@@ -203,6 +205,21 @@ impl Tray {
                 &mut keep,
             );
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
+            add(
+                menu,
+                if m.refreshing_discovery {
+                    MF_STRING | MF_GRAYED
+                } else {
+                    MF_STRING
+                },
+                cmd::REFRESH_DISCOVERY as usize,
+                l.tr(if m.refreshing_discovery {
+                    Key::RefreshingDiscovery
+                } else {
+                    Key::RefreshDiscovery
+                }),
+                &mut keep,
+            );
             add(
                 menu,
                 MF_STRING,

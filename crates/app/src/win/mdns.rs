@@ -1,34 +1,48 @@
-//! Bonjour advertisement of `_airplay._tcp` and `_raop._tcp` (§4.1) with
-//! automatic renaming on name conflicts ("Name (2)", "Name (3)" …).
+//! Bonjour advertisement of `_airplay._tcp` and `_raop._tcp` (§4.1).
 
 use super::events::{EventSender, UiEvent};
 use airplay::discovery_txt::{self, TxtOptions, AIRPLAY_SERVICE, RAOP_SERVICE};
 use airplay::DeviceIdentity;
-use crossbeam_channel::{unbounded, Sender};
+use crossbeam_channel::{unbounded, Receiver, Sender, TryRecvError};
 use ism_common::config::conflict_name;
-use win_media::dnssd::{self, RegisterResult, Registration, ServiceSpec, STATUS_NAME_CONFLICT};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+use win_media::dnssd::{self, Registration, ServiceSpec, STATUS_NAME_CONFLICT};
 
-/// Give up renaming after this many attempts.
 const MAX_RENAMES: u32 = 20;
+const REGISTER_TIMEOUT: Duration = Duration::from_millis(2500);
+const WITHDRAW_TIMEOUT: Duration = Duration::from_millis(1250);
 
-#[derive(Debug, Clone)]
 pub struct MdnsParams {
     pub identity: DeviceIdentity,
-    /// Name the user configured (or the computer name).
     pub base_name: String,
     pub port: u16,
     pub pin_required: bool,
     pub if_index: u32,
 }
 
-/// Outcome of handling a completion callback.
-#[derive(Debug, Clone, PartialEq, Eq)]
+struct Publish {
+    generation: u64,
+    specs: [ServiceSpec; 2],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    Registered,
+    NameConflict,
+    Failed,
+}
+
+pub struct RegisterResult {
+    generation: u64,
+    outcome: Outcome,
+}
+
+#[derive(Debug, PartialEq, Eq)]
 pub enum MdnsOutcome {
-    Ok,
-    /// Re-registered under a new name.
+    Registered,
     Renamed(String),
-    Failed(u32),
-    /// Stale callback from an older registration.
+    Failed,
     Ignored,
 }
 
@@ -36,33 +50,106 @@ pub struct Mdns {
     params: MdnsParams,
     attempt: u32,
     advertised: String,
-    regs: Vec<Registration>,
-    tx: Sender<RegisterResult>,
+    generation: u64,
+    tx: Sender<Publish>,
+    worker: JoinHandle<()>,
     failed: bool,
+    refreshing: bool,
+    started: bool,
+}
+
+fn withdraw(regs: &mut Vec<Registration>) {
+    let pending: Vec<_> = regs.drain(..).map(Registration::withdraw).collect();
+    let deadline = Instant::now() + WITHDRAW_TIMEOUT;
+    for rx in pending {
+        match rx.recv_deadline(deadline) {
+            Ok(0) => tracing::info!("mDNS service withdrawn"),
+            Ok(status) => tracing::warn!(status, "mDNS withdrawal failed"),
+            Err(e) => tracing::warn!(error = %e, "mDNS withdrawal did not complete"),
+        }
+    }
+}
+
+fn publish(specs: &[ServiceSpec; 2], regs: &mut Vec<Registration>) -> Outcome {
+    let pending = specs.each_ref().map(dnssd::register);
+    let deadline = Instant::now() + REGISTER_TIMEOUT;
+    let mut outcome = Outcome::Registered;
+    for (spec, result) in specs.iter().zip(pending) {
+        let service = &spec.service;
+        let rx = match result {
+            Ok(rx) => rx,
+            Err(e) => {
+                tracing::error!(%service, error = %e, "mDNS registration failed");
+                outcome = Outcome::Failed;
+                continue;
+            }
+        };
+        match rx.recv_deadline(deadline) {
+            Ok(Ok(r)) => regs.push(r),
+            Ok(Err(STATUS_NAME_CONFLICT)) if outcome != Outcome::Failed => {
+                outcome = Outcome::NameConflict;
+            }
+            Ok(Err(status)) => {
+                tracing::error!(%service, status, "mDNS registration rejected");
+                outcome = Outcome::Failed;
+            }
+            Err(e) => {
+                tracing::error!(%service, error = %e, "mDNS registration did not complete");
+                outcome = Outcome::Failed;
+            }
+        }
+    }
+    outcome
+}
+
+// Serialize withdrawal and registration off the UI thread. A burst of network
+// changes during withdrawal only needs the most recent pair of records.
+fn run(rx: Receiver<Publish>, events: EventSender) {
+    let mut regs = Vec::with_capacity(2);
+    while let Ok(mut next) = rx.recv() {
+        withdraw(&mut regs);
+        loop {
+            match rx.try_recv() {
+                Ok(newer) => next = newer,
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => return,
+            }
+        }
+        events.send(UiEvent::Mdns(RegisterResult {
+            generation: next.generation,
+            outcome: publish(&next.specs, &mut regs),
+        }));
+    }
+    withdraw(&mut regs);
 }
 
 impl Mdns {
-    /// Starts a forwarder thread turning DNS callbacks into `UiEvent::Mdns`.
-    pub fn new(params: MdnsParams, events: EventSender) -> Mdns {
-        let (tx, rx) = unbounded::<RegisterResult>();
-        let _ = std::thread::Builder::new()
-            .name("mdns-events".into())
-            .spawn(move || {
-                for r in rx {
-                    events.send(UiEvent::Mdns(r));
-                }
-            });
+    pub fn new(params: MdnsParams, events: EventSender) -> std::io::Result<Mdns> {
+        let (tx, rx) = unbounded();
+        let worker = std::thread::Builder::new()
+            .name("mdns".into())
+            .spawn(move || run(rx, events))?;
         let advertised = params.base_name.clone();
         let mut m = Mdns {
             params,
             attempt: 1,
             advertised,
-            regs: Vec::new(),
+            generation: 0,
             tx,
+            worker,
             failed: false,
+            refreshing: false,
+            started: true,
         };
         m.register();
-        m
+        Ok(m)
+    }
+
+    pub fn stop(self) {
+        drop(self.tx);
+        if self.worker.join().is_err() {
+            tracing::warn!("mDNS worker panicked");
+        }
     }
 
     pub fn advertised_name(&self) -> &str {
@@ -73,9 +160,25 @@ impl Mdns {
         self.failed
     }
 
+    pub fn refreshing(&self) -> bool {
+        self.refreshing
+    }
+
+    pub fn refresh(&mut self) -> bool {
+        if !self.refreshing {
+            self.refreshing = true;
+            self.register();
+        }
+        self.refreshing
+    }
+
     fn register(&mut self) {
-        self.regs.clear();
-        self.failed = false;
+        let manual = self.refreshing;
+        if !self.started {
+            self.refreshing = true;
+        }
+        self.started = false;
+        self.generation += 1;
         let p = &self.params;
         let host = format!("{}.local", win_platform::shell::dns_host_name());
         let opts = TxtOptions {
@@ -99,53 +202,43 @@ impl Mdns {
                 if_index: p.if_index,
             },
         ];
-        for s in &specs {
-            match dnssd::register(s, self.tx.clone()) {
-                Ok(r) => self.regs.push(r),
-                Err(e) => {
-                    tracing::error!(service = %s.service, error = %e, "mDNS registration failed");
-                    self.failed = true;
-                }
-            }
+        let generation = self.generation;
+        tracing::info!(generation, name = %self.advertised, port = p.port, if_index = p.if_index, manual, "mDNS registration requested");
+        if self.tx.send(Publish { generation, specs }).is_err() {
+            self.failed = true;
+            self.refreshing = false;
+            tracing::error!("mDNS worker unavailable");
         }
-        tracing::info!(name = %self.advertised, port = p.port, "mDNS registered");
     }
 
-    /// Re-advertise with new parameters (name, PIN flag, port, interface).
     pub fn update(&mut self, params: MdnsParams) {
-        let rename = params.base_name != self.params.base_name;
-        self.params = params;
-        if rename {
+        if params.base_name != self.params.base_name {
             self.attempt = 1;
-            self.advertised = self.params.base_name.clone();
+            self.advertised = params.base_name.clone();
         }
+        self.params = params;
         self.register();
     }
 
-    /// Handle a completion callback.
-    pub fn on_result(&mut self, r: &RegisterResult) -> MdnsOutcome {
-        let current = if r.service == RAOP_SERVICE {
-            discovery_txt::raop_instance_name(&self.params.identity, &self.advertised)
-        } else {
-            self.advertised.clone()
-        };
-        if r.instance != current {
+    pub fn on_result(&mut self, r: RegisterResult) -> MdnsOutcome {
+        if r.generation != self.generation {
             return MdnsOutcome::Ignored;
         }
-        match r.status {
-            0 => MdnsOutcome::Ok,
-            STATUS_NAME_CONFLICT if self.attempt < MAX_RENAMES => {
-                self.attempt += 1;
-                self.advertised = conflict_name(&self.params.base_name, self.attempt);
-                tracing::warn!(name = %self.advertised, "mDNS name conflict; renaming");
-                self.register();
-                MdnsOutcome::Renamed(self.advertised.clone())
-            }
-            s => {
-                tracing::error!(status = s, service = %r.service, "mDNS registration completed with error");
-                self.failed = true;
-                MdnsOutcome::Failed(s)
-            }
+        if r.outcome == Outcome::NameConflict && self.attempt < MAX_RENAMES {
+            self.attempt += 1;
+            self.advertised = conflict_name(&self.params.base_name, self.attempt);
+            tracing::warn!(name = %self.advertised, "mDNS name conflict; renaming");
+            self.register();
+            return MdnsOutcome::Renamed(self.advertised.clone());
+        }
+        self.refreshing = false;
+        self.failed = r.outcome != Outcome::Registered;
+        if self.failed {
+            tracing::error!(generation = r.generation, "mDNS discovery unavailable");
+            MdnsOutcome::Failed
+        } else {
+            tracing::info!(generation = r.generation, name = %self.advertised, port = self.params.port, "mDNS registered");
+            MdnsOutcome::Registered
         }
     }
 }

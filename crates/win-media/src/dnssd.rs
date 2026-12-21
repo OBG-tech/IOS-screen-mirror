@@ -1,30 +1,20 @@
-//! mDNS service registration via the system `DnsServiceRegister` API
-//! (Windows 10 1809+, §4.1). No UDP 5353 socket of our own, so it coexists
-//! with Apple Bonjour.
-//!
-//! Name-conflict reporting by this API is verification item §16 #2: the
-//! completion status is surfaced to the caller, who retries with
-//! `ism_common::config::conflict_name`.
+//! Asynchronous DNS-SD registration and withdrawal via Windows DNS (§4.1).
 
 use crate::util::wide;
 use crate::{MediaError, Result};
-use crossbeam_channel::Sender;
+use crossbeam_channel::{bounded, Receiver, Sender};
 use windows::core::{BOOL, PCWSTR};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::NetworkManagement::Dns::*;
 
-/// `DNS_REQUEST_PENDING`: registration continues asynchronously.
 const DNS_REQUEST_PENDING: u32 = 9506;
-/// Name already in use (DNS_ERROR_RCODE_YXDOMAIN); verification item §16 #2.
+/// DNS_ERROR_RCODE_YXDOMAIN; verification item §16 #2.
 pub const STATUS_NAME_CONFLICT: u32 = 9017;
 
 #[derive(Debug, Clone)]
 pub struct ServiceSpec {
-    /// Instance name without the service type, e.g. `Living Room PC`.
     pub instance: String,
-    /// `_airplay._tcp` / `_raop._tcp`.
     pub service: String,
-    /// `<hostname>.local`
     pub host: String,
     pub port: u16,
     pub txt: Vec<(String, String)>,
@@ -32,76 +22,108 @@ pub struct ServiceSpec {
     pub if_index: u32,
 }
 
-impl ServiceSpec {
-    pub fn full_name(&self) -> String {
-        format!("{}.{}.local", self.instance, self.service)
+pub type RegisterResult = std::result::Result<Registration, u32>;
+
+enum Completion {
+    Register(Sender<RegisterResult>),
+    Withdraw(Sender<u32>),
+}
+
+struct Request {
+    raw: DNS_SERVICE_REGISTER_REQUEST,
+    _strings: Vec<Vec<u16>>,
+    completion: Option<Completion>,
+}
+
+// Ownership of the boxed request passes exclusively to the DNS callback and
+// back via the channel. The instance and its backing strings stay at fixed addresses.
+unsafe impl Send for Request {}
+
+impl Drop for Request {
+    fn drop(&mut self) {
+        unsafe { DnsServiceFreeInstance(self.raw.pServiceInstance) };
     }
 }
 
-/// Completion result delivered on the channel given to [`register`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RegisterResult {
-    pub service: String,
-    pub instance: String,
-    /// 0 = success; otherwise a DNS status code.
-    pub status: u32,
+impl Request {
+    fn submit(mut self: Box<Self>, completion: Completion) {
+        let withdraw = matches!(completion, Completion::Withdraw(_));
+        self.completion = Some(completion);
+        // A pending call owns the request until its one completion, even if
+        // the caller stops waiting. Synchronous errors have no callback.
+        let ptr = Box::into_raw(self);
+        unsafe {
+            (*ptr).raw.pQueryContext = ptr.cast();
+            let raw = &raw const (*ptr).raw;
+            let status = if withdraw {
+                DnsServiceDeRegister(raw, None)
+            } else {
+                DnsServiceRegister(raw, None)
+            };
+            if status != DNS_REQUEST_PENDING {
+                on_complete(status, ptr.cast(), std::ptr::null());
+            }
+        }
+    }
 }
-
-struct Ctx {
-    tx: Sender<RegisterResult>,
-    service: String,
-    instance: String,
-}
-
-/// A live registration; deregisters on drop.
-pub struct Registration {
-    req: Box<DNS_SERVICE_REGISTER_REQUEST>,
-    instance: *mut DNS_SERVICE_INSTANCE,
-    _ctx: Box<Ctx>,
-    _strings: Vec<Vec<u16>>,
-}
-
-unsafe impl Send for Registration {}
 
 unsafe extern "system" fn on_complete(
     status: u32,
     ctx: *const core::ffi::c_void,
     inst: *const DNS_SERVICE_INSTANCE,
 ) {
-    if !ctx.is_null() {
-        let ctx = &*(ctx as *const Ctx);
-        let _ = ctx.tx.try_send(RegisterResult {
-            service: ctx.service.clone(),
-            instance: ctx.instance.clone(),
-            status,
-        });
-    }
-    if !inst.is_null() {
+    let mut req = Box::from_raw(ctx.cast_mut().cast::<Request>());
+    if !inst.is_null() && !std::ptr::eq(inst, req.raw.pServiceInstance) {
         DnsServiceFreeInstance(inst);
+    }
+    match req.completion.take() {
+        Some(Completion::Register(tx)) => {
+            let result = if status == 0 {
+                Ok(Registration(Some(req)))
+            } else {
+                Err(status)
+            };
+            let _ = tx.try_send(result);
+        }
+        Some(Completion::Withdraw(tx)) => {
+            let _ = tx.try_send(status);
+        }
+        None => {}
     }
 }
 
-unsafe extern "system" fn on_deregistered(
-    _: u32,
-    _: *const core::ffi::c_void,
-    inst: *const DNS_SERVICE_INSTANCE,
-) {
-    if !inst.is_null() {
-        DnsServiceFreeInstance(inst);
+pub struct Registration(Option<Box<Request>>);
+
+impl Registration {
+    pub fn withdraw(mut self) -> Receiver<u32> {
+        let (tx, rx) = bounded(1);
+        if let Some(req) = self.0.take() {
+            req.submit(Completion::Withdraw(tx));
+        }
+        rx
     }
 }
 
-pub fn register(spec: &ServiceSpec, tx: Sender<RegisterResult>) -> Result<Registration> {
-    let name = wide(&spec.full_name());
+impl Drop for Registration {
+    fn drop(&mut self) {
+        // A late successful registration must not outlive its abandoned receiver.
+        if let Some(req) = self.0.take() {
+            req.submit(Completion::Withdraw(bounded(1).0));
+        }
+    }
+}
+
+pub fn register(spec: &ServiceSpec) -> Result<Receiver<RegisterResult>> {
+    let name = wide(&format!("{}.{}.local", spec.instance, spec.service));
     let host = wide(&spec.host);
-    let mut strings: Vec<Vec<u16>> = Vec::with_capacity(spec.txt.len() * 2 + 2);
+    let mut strings = Vec::with_capacity(spec.txt.len() * 2 + 2);
     let mut keys = Vec::with_capacity(spec.txt.len());
     let mut values = Vec::with_capacity(spec.txt.len());
     for (k, v) in &spec.txt {
-        strings.push(wide(k));
-        keys.push(PCWSTR(strings.last().unwrap().as_ptr()));
-        strings.push(wide(v));
-        values.push(PCWSTR(strings.last().unwrap().as_ptr()));
+        let (key, value) = (wide(k), wide(v));
+        keys.push(PCWSTR(key.as_ptr()));
+        values.push(PCWSTR(value.as_ptr()));
+        strings.extend([key, value]);
     }
     let instance = unsafe {
         DnsServiceConstructInstance(
@@ -122,46 +144,21 @@ pub fn register(spec: &ServiceSpec, tx: Sender<RegisterResult>) -> Result<Regist
             "DnsServiceConstructInstance failed".into(),
         ));
     }
-    strings.push(name);
-    strings.push(host);
-    let ctx = Box::new(Ctx {
-        tx,
-        service: spec.service.clone(),
-        instance: spec.instance.clone(),
-    });
-    let req = Box::new(DNS_SERVICE_REGISTER_REQUEST {
-        Version: DNS_QUERY_REQUEST_VERSION1.0,
-        InterfaceIndex: spec.if_index,
-        pServiceInstance: instance,
-        pRegisterCompletionCallback: Some(on_complete),
-        pQueryContext: &*ctx as *const Ctx as *mut _,
-        hCredentials: HANDLE::default(),
-        unicastEnabled: BOOL(0),
-    });
-    let status = unsafe { DnsServiceRegister(&*req, None) };
-    if status != DNS_REQUEST_PENDING {
-        unsafe { DnsServiceFreeInstance(instance) };
-        return Err(MediaError::Other(format!(
-            "DnsServiceRegister failed: {status}"
-        )));
-    }
-    Ok(Registration {
-        req,
-        instance,
-        _ctx: ctx,
+    strings.extend([name, host]);
+    let req = Box::new(Request {
+        raw: DNS_SERVICE_REGISTER_REQUEST {
+            Version: DNS_QUERY_REQUEST_VERSION1.0,
+            InterfaceIndex: spec.if_index,
+            pServiceInstance: instance,
+            pRegisterCompletionCallback: Some(on_complete),
+            pQueryContext: std::ptr::null_mut(),
+            hCredentials: HANDLE::default(),
+            unicastEnabled: BOOL(0),
+        },
         _strings: strings,
-    })
-}
-
-impl Drop for Registration {
-    fn drop(&mut self) {
-        unsafe {
-            // Deregistration completes through a callback too. Our context is
-            // about to be freed, so use one that ignores it.
-            self.req.pRegisterCompletionCallback = Some(on_deregistered);
-            self.req.pQueryContext = std::ptr::null_mut();
-            let _ = DnsServiceDeRegister(&*self.req, None);
-            DnsServiceFreeInstance(self.instance);
-        }
-    }
+        completion: None,
+    });
+    let (tx, rx) = bounded(1);
+    req.submit(Completion::Register(tx));
+    Ok(rx)
 }

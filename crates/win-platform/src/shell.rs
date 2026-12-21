@@ -16,6 +16,25 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
 
+/// Wait for the exact child we spawned, never a process looked up by name or PID.
+pub fn finish_child(mut child: std::process::Child, grace: std::time::Duration) -> Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::{HANDLE, WAIT_TIMEOUT};
+
+    let handle = HANDLE(child.as_raw_handle());
+    let ms = grace.as_millis().min(u128::from(INFINITE - 1)) as u32;
+    match unsafe { WaitForSingleObject(handle, ms) } {
+        WAIT_OBJECT_0 => {}
+        WAIT_TIMEOUT => {
+            tracing::warn!(pid = child.id(), "child did not exit in time; terminating");
+            child.kill()?;
+        }
+        _ => return Err(windows::core::Error::from_thread().into()),
+    }
+    child.wait()?;
+    Ok(())
+}
+
 /// Open a URL (e.g. `ms-settings:network`) or a folder.
 pub fn open(target: &str) {
     let t = wide(target);

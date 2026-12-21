@@ -1,5 +1,6 @@
 //! Cross-thread events delivered to the main (UI) thread.
 
+use super::mdns::RegisterResult;
 use super::util::{SendHwnd, WM_APP_EVENT};
 use super::video::RenderMsg;
 use airplay::EndReason;
@@ -7,7 +8,6 @@ use crossbeam_channel::{Receiver, Sender};
 use ism_common::ipc::{Request, Response};
 use ism_common::status::VideoCodec;
 use win_media::audio_out::AudioStatus;
-use win_media::dnssd::RegisterResult;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
