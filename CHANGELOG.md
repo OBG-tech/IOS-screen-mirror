@@ -8,6 +8,8 @@ Contributor rules for this file are in [Agents.md §6.6](Agents.md#66-changelog-
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-21
+
 ### Added
 
 - Added **Refresh discovery** to the tray menu and General settings. It withdraws and re-advertises the AirPlay services with the same name, waits for both registration results, and keeps the current mirroring session (§4.1, §8.1).
@@ -62,6 +64,7 @@ Contributor rules for this file are in [Agents.md §6.6](Agents.md#66-changelog-
 - The PIN window flashed and closed at once when an iPhone started pairing, so the PIN could not be read. It now stays open until pairing succeeds, the device is locked out, or 60 s pass (§4.5).
 - iOS showed "Unable to connect" after the correct PIN was entered. PIN pairing requests sent to `/pair-setup-pin`, including the 64-byte proof field iOS uses, are now accepted (§4.5).
 
-[Unreleased]: https://github.com/OBG-tech/IOS-screen-mirror/compare/v0.0.2...HEAD
+[Unreleased]: https://github.com/OBG-tech/IOS-screen-mirror/compare/v0.0.3...HEAD
+[0.0.3]: https://github.com/OBG-tech/IOS-screen-mirror/compare/v0.0.2...v0.0.3
 [0.0.2]: https://github.com/OBG-tech/IOS-screen-mirror/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/OBG-tech/IOS-screen-mirror/releases/tag/v0.0.1
